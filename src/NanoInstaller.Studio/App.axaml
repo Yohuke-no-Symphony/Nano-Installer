@@ -1,5 +1,6 @@
 <Application xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:dock="using:Dock.Avalonia.Controls" xmlns:icons="using:Material.Icons.Avalonia" x:Class="NanoInstaller.Studio.App"
+             xmlns:dock="using:Dock.Avalonia.Controls" xmlns:settings="using:Dock.Settings" xmlns:model="using:Dock.Model.Controls"
+             xmlns:icons="using:Material.Icons.Avalonia" x:Class="NanoInstaller.Studio.App"
              RequestedThemeVariant="Default" Name="Nano Installer Studio">
   <Application.Resources>
     <ResourceDictionary>
@@ -35,19 +36,45 @@
     <FluentTheme />
     <icons:MaterialIconStyles />
     <DockFluentTheme DensityStyle="Normal"/>
-    <Style Selector="dock|ToolChromeControl">
-      <Setter Property="Background" Value="{DynamicResource StudioSurface}"/>
-      <Setter Property="BorderBrush" Value="{DynamicResource StudioBorder}"/>
+    <Style Selector="dock|DockControl">
+      <Setter Property="Margin" Value="12"/>
     </Style>
-    <Style Selector="dock|ToolChromeControl /template/ Border#PART_Border">
-      <Setter Property="BorderBrush" Value="{DynamicResource StudioBorder}"/>
+    <Style Selector="dock|ToolDockControl">
+      <Setter Property="Template">
+        <ControlTemplate x:DataType="model:IToolDock">
+          <dock:DockableControl Name="PART_DockableControl" TrackingMode="Visible" Background="{TemplateBinding Background}"
+                                settings:DockProperties.IsDropArea="True" settings:DockProperties.IsDockTarget="True">
+            <Border Name="PART_WorkspaceFrame" IsVisible="{Binding !!VisibleDockables.Count}"
+                    Background="{DynamicResource StudioBorder}" Padding="1" CornerRadius="10">
+              <Border CornerRadius="9" ClipToBounds="True">
+                <dock:ToolChromeControl IsActive="{Binding IsActive}">
+                  <dock:ToolControl/>
+                </dock:ToolChromeControl>
+              </Border>
+            </Border>
+          </dock:DockableControl>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="dock|ToolChromeControl, dock|ToolTabStrip">
+      <Setter Property="Background" Value="{DynamicResource StudioSurface}"/>
+      <Setter Property="BorderThickness" Value="0"/>
+    </Style>
+    <Style Selector="dock|ToolControl /template/ Border#PART_Border">
+      <Setter Property="Background" Value="{DynamicResource StudioSurface}"/>
+      <Setter Property="BorderThickness" Value="0"/>
+    </Style>
+    <Style Selector="dock|ToolChromeControl /template/ Border#PART_Border,
+                     dock|ToolTabStrip /template/ Border#PART_BorderLeftFill,
+                     dock|ToolTabStrip /template/ Border#PART_BorderRightFill">
+      <Setter Property="BorderThickness" Value="0"/>
     </Style>
     <Style Selector="dock|ToolChromeControl /template/ Grid#PART_Grip">
       <Setter Property="MinHeight" Value="30"/>
       <Setter Property="Background" Value="{DynamicResource StudioSurface}"/>
     </Style>
     <Style Selector="dock|ToolChromeControl:active /template/ Grid#PART_Grip">
-      <Setter Property="Background" Value="{DynamicResource StudioSoft}"/>
+      <Setter Property="Background" Value="{DynamicResource StudioSurface}"/>
     </Style>
     <Style Selector="dock|ToolChromeControl /template/ TextBlock#PART_Title">
       <Setter Property="FontWeight" Value="SemiBold"/>
@@ -61,6 +88,21 @@
     </Style>
     <Style Selector="dock|ToolChromeControl:active /template/ Path">
       <Setter Property="Fill" Value="{DynamicResource StudioAccentText}"/>
+    </Style>
+    <Style Selector="dock|ToolTabStripItem">
+      <Setter Property="Foreground" Value="{DynamicResource StudioMuted}"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="8,4"/>
+    </Style>
+    <Style Selector="dock|ToolTabStripItem:pointerover">
+      <Setter Property="Background" Value="{DynamicResource StudioBackground}"/>
+    </Style>
+    <Style Selector="dock|ToolTabStripItem:selected, dock|ToolTabStripItem:selected:pointerover">
+      <Setter Property="Foreground" Value="{DynamicResource StudioAccentText}"/>
+      <Setter Property="Background" Value="{DynamicResource StudioSoft}"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="Padding" Value="8,4"/>
     </Style>
     <Style Selector="Button.tool">
       <Setter Property="Background" Value="Transparent"/>

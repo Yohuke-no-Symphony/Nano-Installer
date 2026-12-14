@@ -1,6 +1,100 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:s="using:NanoInstaller.Studio" x:Class="NanoInstaller.Studio.FieldEditor"
              x:DataType="s:StudioViewModel">
+  <UserControl.Resources>
+    <ControlTheme x:Key="FieldGroupHeader" TargetType="ToggleButton">
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="MinHeight" Value="28"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{DynamicResource StudioMuted}"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}" Padding="4,3"
+                  BorderBrush="{DynamicResource StudioBorder}" BorderThickness="0,0,0,1">
+            <Grid ColumnDefinitions="16,*" ColumnSpacing="4">
+              <PathIcon Name="Chevron" Width="8" Height="8" RenderTransformOrigin="50%,50%"
+                        Data="M 0,0 L 1.8,0 L 5.8,4 L 1.8,8 L 0,8 L 4,4 Z"/>
+              <ContentPresenter Name="PART_ContentPresenter" Grid.Column="1" Content="{TemplateBinding Content}"
+                                VerticalContentAlignment="Center"/>
+            </Grid>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+      <Style Selector="^:pointerover">
+        <Setter Property="Background" Value="{DynamicResource StudioSoft}"/>
+        <Setter Property="Foreground" Value="{DynamicResource StudioAccentText}"/>
+      </Style>
+      <Style Selector="^:checked /template/ PathIcon#Chevron">
+        <Setter Property="RenderTransform"><RotateTransform Angle="90"/></Setter>
+      </Style>
+    </ControlTheme>
+    <DataTemplate x:Key="FieldRow" x:DataType="s:StudioField">
+      <Grid Classes="fieldRow" RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*,Auto">
+        <Panel Classes="fieldValue">
+          <TextBox Text="{Binding Value,Mode=TwoWay}" IsVisible="{Binding !HasChoices}" CornerRadius="6"
+                   MinHeight="34" Padding="9,5" VerticalContentAlignment="Center" AutomationProperties.Name="{Binding Key}"/>
+          <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding Value,Mode=TwoWay}" IsVisible="{Binding HasChoices}"
+                    HorizontalAlignment="Stretch" CornerRadius="6" AutomationProperties.Name="{Binding Key}"/>
+        </Panel>
+        <TextBlock Grid.Row="0" Grid.Column="0" Classes="fieldKey" Text="{Binding Key}" Foreground="{DynamicResource StudioMuted}"
+                   VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Key}"/>
+        <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+          <Button Command="{Binding BrowseFile}" IsVisible="{Binding CanBrowseFile}" Padding="6,3">
+            <PathIcon Width="13" Height="13" Data="M4,1 L14,1 L20,7 L20,23 L4,23 Z M6,3 L6,21 L18,21 L18,9 L12,9 L12,3 Z M14,4 L14,7 L17,7 Z"/>
+          </Button>
+          <Button Command="{Binding BrowseFolder}" IsVisible="{Binding CanBrowseFolder}" Padding="6,3">
+            <PathIcon Width="15" Height="13" Data="M1,3 L10,3 L13,6 L23,6 L23,21 L1,21 Z M3,8 L3,19 L21,19 L21,8 Z"/>
+          </Button>
+          <Button Command="{Binding Follow}" IsVisible="{Binding CanFollow}" Padding="6,3"
+                  ToolTip.Tip="{Binding ReferenceLabel}" AutomationProperties.Name="{Binding ReferenceLabel}"
+                  Foreground="{DynamicResource StudioAccentText}" Background="Transparent" BorderThickness="0">
+            <PathIcon Width="13" Height="13" Data="M13 2H22V11H20V5.4L10 15.4L8.6 14L18.6 4H13Z M3 5H10V7H5V19H17V14H19V21H3Z"/>
+          </Button>
+          <Button Command="{Binding Navigate}" Background="Transparent" Padding="6,0"
+                  Foreground="{DynamicResource StudioAccentText}" BorderThickness="0" Content="&lt;/&gt;" FontSize="11"/>
+        </StackPanel>
+      </Grid>
+    </DataTemplate>
+  </UserControl.Resources>
+  <UserControl.Styles>
+    <Style Selector="Grid.fieldRow">
+      <Setter Property="Margin" Value="0,0,0,14"/>
+    </Style>
+    <Style Selector="TextBlock.fieldKey">
+      <Setter Property="Grid.ColumnSpan" Value="2"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+    </Style>
+    <Style Selector="Panel.fieldValue">
+      <Setter Property="Grid.Row" Value="1"/>
+      <Setter Property="Grid.ColumnSpan" Value="3"/>
+      <Setter Property="Margin" Value="0,6,0,0"/>
+    </Style>
+    <Style Selector="ItemsControl.grouped Grid.fieldRow">
+      <Setter Property="Margin" Value="4,4,4,2"/>
+    </Style>
+    <Style Selector="ItemsControl.grouped TextBlock.fieldKey">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="FontWeight" Value="Normal"/>
+    </Style>
+    <Style Selector="ItemsControl.grouped Panel.fieldValue">
+      <Setter Property="Margin" Value="0,2,0,0"/>
+    </Style>
+    <ContainerQuery Name="FieldsArea" Query="min-width: 350">
+      <Style Selector="ItemsControl.grouped TextBlock.fieldKey">
+        <Setter Property="Grid.ColumnSpan" Value="1"/>
+        <Setter Property="Width" Value="136"/>
+      </Style>
+      <Style Selector="ItemsControl.grouped Panel.fieldValue">
+        <Setter Property="Grid.Row" Value="0"/>
+        <Setter Property="Grid.Column" Value="1"/>
+        <Setter Property="Grid.ColumnSpan" Value="1"/>
+        <Setter Property="Margin" Value="0,0,4,0"/>
+      </Style>
+    </ContainerQuery>
+  </UserControl.Styles>
   <Grid>
     <Grid RowDefinitions="Auto,*" IsVisible="{Binding IsCollection}" RowSpacing="10">
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6" Margin="0,6,8,0" IsEnabled="{Binding CanEdit}">
@@ -23,30 +117,17 @@
           <TextBox Text="{Binding Designer.Identifier,Mode=TwoWay}" PlaceholderText="{Binding Labels.Name}" VerticalContentAlignment="Center"/>
           <Button Grid.Column="1" Content="{Binding Designer.RenameLabel}" Command="{Binding Designer.RenameSelectedCommand}"/>
         </Grid>
-        <ItemsControl ItemsSource="{Binding Fields}" IsEnabled="{Binding Designer.CanEditProperties}">
+        <ItemsControl ItemsSource="{Binding FieldGroups}" Container.Name="FieldsArea" Container.Sizing="Width">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate><StackPanel Spacing="6"/></ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
           <ItemsControl.ItemTemplate>
-            <DataTemplate x:DataType="s:StudioField">
-              <StackPanel Spacing="6" Margin="0,0,0,14">
-                <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
-                  <TextBlock Text="{Binding Key}" Foreground="{DynamicResource StudioMuted}" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
-                  <Button Grid.Column="1" Command="{Binding BrowseFile}" IsVisible="{Binding CanBrowseFile}" Padding="6,3">
-                    <PathIcon Width="13" Height="13" Data="M4,1 L14,1 L20,7 L20,23 L4,23 Z M6,3 L6,21 L18,21 L18,9 L12,9 L12,3 Z M14,4 L14,7 L17,7 Z"/>
-                  </Button>
-                  <Button Grid.Column="2" Command="{Binding BrowseFolder}" IsVisible="{Binding CanBrowseFolder}" Padding="6,3" Margin="3,0">
-                    <PathIcon Width="15" Height="13" Data="M1,3 L10,3 L13,6 L23,6 L23,21 L1,21 Z M3,8 L3,19 L21,19 L21,8 Z"/>
-                  </Button>
-                  <Button Grid.Column="3" Command="{Binding Follow}" IsVisible="{Binding CanFollow}" Padding="6,3"
-                          ToolTip.Tip="{Binding ReferenceLabel}" AutomationProperties.Name="{Binding ReferenceLabel}"
-                          Foreground="{DynamicResource StudioAccentText}" Background="Transparent" BorderThickness="0">
-                    <PathIcon Width="13" Height="13" Data="M13 2H22V11H20V5.4L10 15.4L8.6 14L18.6 4H13Z M3 5H10V7H5V19H17V14H19V21H3Z"/>
-                  </Button>
-                  <Button Grid.Column="4" Command="{Binding Navigate}" Background="Transparent" Padding="6,0"
-                          Foreground="{DynamicResource StudioAccentText}" BorderThickness="0" Content="&lt;/&gt;" FontSize="11"/>
-                </Grid>
-                <TextBox Text="{Binding Value,Mode=TwoWay}" IsVisible="{Binding !HasChoices}" CornerRadius="6"
-                         MinHeight="34" Padding="9,5" VerticalContentAlignment="Center"/>
-                <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding Value,Mode=TwoWay}" IsVisible="{Binding HasChoices}"
-                          HorizontalAlignment="Stretch" CornerRadius="6"/>
+            <DataTemplate x:DataType="s:StudioFieldGroup">
+              <StackPanel>
+                <ToggleButton Name="PART_HeaderSite" Theme="{StaticResource FieldGroupHeader}" IsVisible="{Binding HasHeader}"
+                              Content="{Binding Header}" IsChecked="{Binding IsExpanded,Mode=TwoWay}"/>
+                <ItemsControl Classes.grouped="{Binding HasHeader}" ItemsSource="{Binding VisibleFields}" ItemTemplate="{StaticResource FieldRow}"
+                              IsEnabled="{Binding $parent[s:FieldEditor].((s:StudioViewModel)DataContext).Designer.CanEditProperties,FallbackValue=False}"/>
               </StackPanel>
             </DataTemplate>
           </ItemsControl.ItemTemplate>

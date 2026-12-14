@@ -1,6 +1,6 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:s="using:NanoInstaller.Studio" x:Class="NanoInstaller.Studio.DesignSurface" x:DataType="s:StudioViewModel">
-  <Border Background="{DynamicResource StudioCanvas}" CornerRadius="10" ClipToBounds="True">
+  <Border Background="{DynamicResource StudioCanvas}" ClipToBounds="True">
     <Grid RowDefinitions="*,Auto">
       <ScrollViewer Name="Viewport" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
         <Border Background="{DynamicResource StudioSurface}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="18" CornerRadius="7"

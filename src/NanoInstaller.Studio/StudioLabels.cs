@@ -76,6 +76,24 @@ internal sealed record StudioLabels(string Language)
     public string Complete => Pick("Complete", "补全", "補完");
     public string Invalid => Pick("Fix source syntax to resume visual editing.", "修正源码语法后即可继续可视化编辑。", "構文エラーを修正してください。");
     public string Zoom => Pick("Zoom", "缩放", "ズーム");
+    internal string FieldHeader(string group, StudioFieldCategory category) => category switch
+    {
+        StudioFieldCategory.General => Pick("General", "基本设置", "基本設定"),
+        StudioFieldCategory.EntryPoints => Pick("Layout entry points", "布局入口", "レイアウトの開始位置"),
+        StudioFieldCategory.Content when group == "Window" => Pick("Window title & icon", "标题与图标", "タイトルとアイコン"),
+        StudioFieldCategory.Content when group == "Pages" => Pick("Page content", "页面内容", "ページ内容"),
+        StudioFieldCategory.Content => Pick("Content & binding", "内容与绑定", "内容とバインド"),
+        StudioFieldCategory.Geometry when group is "Window" or "Styles" => Pick("Size", "尺寸", "サイズ"),
+        StudioFieldCategory.Geometry => Pick("Position & size", "位置与尺寸", "位置とサイズ"),
+        StudioFieldCategory.Arrangement => Pick("Layout & spacing", "排列与间距", "配置と間隔"),
+        StudioFieldCategory.Appearance => Appearance,
+        StudioFieldCategory.Typography => Pick("Typography", "文字排版", "文字組み"),
+        StudioFieldCategory.Behavior => Pick("Behavior & state", "行为与状态", "動作と状態"),
+        StudioFieldCategory.Localization => Pick("Translations", "多语言文本", "翻訳"),
+        StudioFieldCategory.Other => Pick("Other", "其他", "その他"),
+        _ => throw new ArgumentOutOfRangeException(nameof(category))
+    };
+
     public string Title(string group) => group switch
     {
         "Setup" => Pick("Product", "产品信息", "製品情報"),

@@ -13,6 +13,7 @@ namespace NanoInstaller.Studio;
 internal sealed partial class StudioViewModel : ObservableObject, IDisposable
 {
     private readonly StudioDocument document = new("");
+    private readonly Dictionary<(string Group, StudioFieldCategory Category), bool> fieldExpansion = new();
     private readonly string template = Path.Combine(AppContext.BaseDirectory, "templates", "Legacy.nsiw");
     private CancellationTokenSource? active;
     private string? projectPath;
@@ -39,6 +40,8 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
     private StudioNode[] nodes = [];
     [ObservableProperty]
     private StudioField[] fields = [];
+    [ObservableProperty]
+    private StudioFieldGroup[] fieldGroups = [];
     [ObservableProperty]
     private string[] files = [];
     [ObservableProperty]
@@ -385,6 +388,11 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
         selected = Nodes.FirstOrDefault(node => node.Section.Equals(section, StringComparison.OrdinalIgnoreCase)) ?? Nodes.First();
         OnPropertyChanged(nameof(Selected));
         RefreshSelection();
+    }
+
+    partial void OnFieldsChanged(StudioField[] value)
+    {
+        FieldGroups = StudioFieldGroup.Create(Group, value, Labels, fieldExpansion);
     }
 
     private void RefreshSelection()
