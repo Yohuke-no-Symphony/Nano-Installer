@@ -3,7 +3,7 @@
         x:DataType="s:StudioViewModel" Icon="/Assets/NanoInstaller.png" Title="{Binding Caption}"
         Width="1380" Height="900" MinWidth="960" MinHeight="640" WindowStartupLocation="CenterScreen"
         Background="{DynamicResource StudioBackground}" Foreground="{DynamicResource StudioText}"
-        ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="42">
+        ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="{Binding Height, ElementName=TitleBar}">
   <Grid RowDefinitions="Auto,Auto,*">
     <Border Background="{DynamicResource StudioSurface}">
       <s:StudioTitleBar Name="TitleBar"/>

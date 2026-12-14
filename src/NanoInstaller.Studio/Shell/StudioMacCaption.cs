@@ -1,90 +1,167 @@
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
+using Avalonia;
 
 namespace NanoInstaller.Studio;
 
 [SupportedOSPlatform("macos")]
 internal static partial class StudioMacCaption
 {
-    private const string OBJC = "/usr/lib/libobjc.A.dylib";
-    private const double FALLBACK_WIDTH = 84;
+    private const string OBJC_LIBRARY = "/usr/lib/libobjc.A.dylib";
+    private const nuint FULL_SCREEN_STYLE_MASK = 1 << 14;
+    private const nint TOOLBAR_STYLE_UNIFIED_COMPACT = 4;
+    private const nint TITLEBAR_SEPARATOR_NONE = 1;
+    private static readonly nint standardButtonSelector = RegisterSelector("standardWindowButton:");
+    private static readonly nint boundsSelector = RegisterSelector("bounds");
+    private static readonly nint contentViewSelector = RegisterSelector("contentView");
+    private static readonly nint convertRectSelector = RegisterSelector("convertRect:toView:");
+    private static readonly nint hiddenSelector = RegisterSelector("isHiddenOrHasHiddenAncestor");
+    private static readonly nint flippedSelector = RegisterSelector("isFlipped");
+    private static readonly nint windowSelector = RegisterSelector("window");
+    private static readonly nint styleMaskSelector = RegisterSelector("styleMask");
+    private static readonly nint toolbarSelector = RegisterSelector("toolbar");
+    private static readonly nint setToolbarSelector = RegisterSelector("setToolbar:");
+    private static readonly nint setToolbarStyleSelector = RegisterSelector("setToolbarStyle:");
+    private static readonly nint setTitlebarSeparatorStyleSelector = RegisterSelector("setTitlebarSeparatorStyle:");
+    private static readonly nint newSelector = RegisterSelector("new");
+    private static readonly nint releaseSelector = RegisterSelector("release");
 
-    internal static double RightEdge(nint window)
+    internal static bool IsFullScreen(nint window)
     {
-        var content = Object(window, Selector("contentView"));
-        if (content == 0)
+        return (GetStyleMask(window, styleMaskSelector) & FULL_SCREEN_STYLE_MASK) != 0;
+    }
+
+    internal static void EnsureToolbar(nint window)
+    {
+        if (GetObject(window, toolbarSelector) != 0)
         {
-            return FALLBACK_WIDTH;
+            return;
         }
 
-        var buttonSelector = Selector("standardWindowButton:");
-        var hiddenSelector = Selector("isHiddenOrHasHiddenAncestor");
-        var windowSelector = Selector("window");
-        var origin = Bounds(content).X;
-        var right = 0d;
-        for (var index = 0; index < 3; index++)
+        var toolbar = GetObject(LookUpClass("NSToolbar"), newSelector);
+        if (toolbar == 0)
         {
-            var button = StandardButton(window, buttonSelector, index);
-            if (button == 0 || IsHidden(button, hiddenSelector) != 0 || Object(button, windowSelector) != window)
+            return;
+        }
+
+        try
+        {
+            SetValue(window, setToolbarSelector, toolbar);
+            SetValue(window, setToolbarStyleSelector, TOOLBAR_STYLE_UNIFIED_COMPACT);
+            SetValue(window, setTitlebarSeparatorStyleSelector, TITLEBAR_SEPARATOR_NONE);
+        }
+        finally
+        {
+            Send(toolbar, releaseSelector);
+        }
+    }
+
+    internal static void RemoveToolbar(nint window)
+    {
+        if (GetObject(window, toolbarSelector) != 0)
+        {
+            SetValue(window, setToolbarSelector, 0);
+        }
+    }
+
+    internal static Rect MeasureBounds(nint window)
+    {
+        var content = GetObject(window, contentViewSelector);
+        if (content == 0)
+        {
+            return default;
+        }
+
+        var contentBounds = GetBounds(content);
+        var contentIsFlipped = GetBoolean(content, flippedSelector) != 0;
+        var result = default(Rect);
+        for (var i = 0; i < 3; i++)
+        {
+            var button = GetVisibleButton(window, i);
+            if (button == 0)
             {
                 continue;
             }
 
-            var rect = InContent(button, content);
-            var edge = rect.X + rect.Width - origin;
-            if (rect.Width > 0 && double.IsFinite(edge))
+            var rect = ConvertRect(button, GetBounds(button), content);
+            var x = rect.X - contentBounds.X;
+            var y = contentIsFlipped ? rect.Y - contentBounds.Y : contentBounds.Y + contentBounds.Height - rect.Y - rect.Height;
+            if (!double.IsFinite(x) || !double.IsFinite(y) || !double.IsFinite(rect.Width) || !double.IsFinite(rect.Height) ||
+                rect.Width <= 0 || rect.Height <= 0)
             {
-                right = Math.Max(right, edge);
+                continue;
             }
+
+            var bounds = new Rect(x, y, rect.Width, rect.Height);
+            result = result.Width > 0 ? result.Union(bounds) : bounds;
         }
 
-        return right > 0 ? Math.Ceiling(right) : FALLBACK_WIDTH;
+        return result;
     }
 
-    private static StudioMacRect Bounds(nint view)
+    private static nint GetVisibleButton(nint window, int index)
     {
-        var selector = Selector("bounds");
-        if (RuntimeInformation.ProcessArchitecture == Architecture.X64)
-        {
-            BoundsIntel(out var rect, view, selector);
-            return rect;
-        }
-        return BoundsArm(view, selector);
+        var button = GetButton(window, standardButtonSelector, index);
+        return button != 0 && GetBoolean(button, hiddenSelector) == 0 && GetObject(button, windowSelector) == window
+            ? button
+            : 0;
     }
 
-    private static StudioMacRect InContent(nint button, nint content)
+    private static StudioMacRect GetBounds(nint view)
     {
-        var selector = Selector("convertRect:toView:");
-        var local = Bounds(button);
-        if (RuntimeInformation.ProcessArchitecture == Architecture.X64)
+        if (RuntimeInformation.ProcessArchitecture != Architecture.X64)
         {
-            ConvertIntel(out var rect, button, selector, local, content);
-            return rect;
+            return GetRectArm(view, boundsSelector);
         }
-        return ConvertArm(button, selector, local, content);
+
+        GetRectIntel(out var bounds, view, boundsSelector);
+        return bounds;
     }
 
-    [LibraryImport(OBJC, EntryPoint = "sel_registerName", StringMarshalling = StringMarshalling.Utf8)]
-    private static partial nint Selector(string name);
+    private static StudioMacRect ConvertRect(nint view, StudioMacRect rect, nint target)
+    {
+        if (RuntimeInformation.ProcessArchitecture != Architecture.X64)
+        {
+            return ConvertRectArm(view, convertRectSelector, rect, target);
+        }
 
-    [LibraryImport(OBJC, EntryPoint = "objc_msgSend")]
-    private static partial nint Object(nint receiver, nint selector);
+        ConvertRectIntel(out var converted, view, convertRectSelector, rect, target);
+        return converted;
+    }
 
-    [LibraryImport(OBJC, EntryPoint = "objc_msgSend")]
-    private static partial byte IsHidden(nint receiver, nint selector);
+    [LibraryImport(OBJC_LIBRARY, EntryPoint = "sel_registerName", StringMarshalling = StringMarshalling.Utf8)]
+    private static partial nint RegisterSelector(string name);
 
-    [LibraryImport(OBJC, EntryPoint = "objc_msgSend")]
-    private static partial nint StandardButton(nint receiver, nint selector, nint index);
+    [LibraryImport(OBJC_LIBRARY, EntryPoint = "objc_lookUpClass", StringMarshalling = StringMarshalling.Utf8)]
+    private static partial nint LookUpClass(string name);
 
-    [LibraryImport(OBJC, EntryPoint = "objc_msgSend")]
-    private static partial StudioMacRect BoundsArm(nint receiver, nint selector);
+    [LibraryImport(OBJC_LIBRARY, EntryPoint = "objc_msgSend")]
+    private static partial nint GetButton(nint receiver, nint selector, nint button);
 
-    [LibraryImport(OBJC, EntryPoint = "objc_msgSend_stret")]
-    private static partial void BoundsIntel(out StudioMacRect rect, nint receiver, nint selector);
+    [LibraryImport(OBJC_LIBRARY, EntryPoint = "objc_msgSend")]
+    private static partial nint GetObject(nint receiver, nint selector);
 
-    [LibraryImport(OBJC, EntryPoint = "objc_msgSend")]
-    private static partial StudioMacRect ConvertArm(nint receiver, nint selector, StudioMacRect bounds, nint content);
+    [LibraryImport(OBJC_LIBRARY, EntryPoint = "objc_msgSend")]
+    private static partial nuint GetStyleMask(nint receiver, nint selector);
 
-    [LibraryImport(OBJC, EntryPoint = "objc_msgSend_stret")]
-    private static partial void ConvertIntel(out StudioMacRect rect, nint receiver, nint selector, StudioMacRect bounds, nint content);
+    [LibraryImport(OBJC_LIBRARY, EntryPoint = "objc_msgSend")]
+    private static partial byte GetBoolean(nint receiver, nint selector);
+
+    [LibraryImport(OBJC_LIBRARY, EntryPoint = "objc_msgSend")]
+    private static partial void Send(nint receiver, nint selector);
+
+    [LibraryImport(OBJC_LIBRARY, EntryPoint = "objc_msgSend")]
+    private static partial void SetValue(nint receiver, nint selector, nint value);
+
+    [LibraryImport(OBJC_LIBRARY, EntryPoint = "objc_msgSend")]
+    private static partial StudioMacRect GetRectArm(nint receiver, nint selector);
+
+    [LibraryImport(OBJC_LIBRARY, EntryPoint = "objc_msgSend_stret")]
+    private static partial void GetRectIntel(out StudioMacRect rect, nint receiver, nint selector);
+
+    [LibraryImport(OBJC_LIBRARY, EntryPoint = "objc_msgSend")]
+    private static partial StudioMacRect ConvertRectArm(nint receiver, nint selector, StudioMacRect rect, nint target);
+
+    [LibraryImport(OBJC_LIBRARY, EntryPoint = "objc_msgSend_stret")]
+    private static partial void ConvertRectIntel(out StudioMacRect converted, nint receiver, nint selector, StudioMacRect rect, nint target);
 }

@@ -27,7 +27,7 @@ internal sealed class StudioTitleLayout : Panel
         var menuWidth = MenuArea.DesiredSize.Width;
         var actionsStart = finalSize.Width - Actions.DesiredSize.Width;
         var width = Math.Min(Caption.DesiredSize.Width, Math.Max(0, actionsStart - menuWidth - GAP * 2));
-        var insets = this.FindAncestorOfType<StudioTitleBar>()?.Margin ?? default;
+        var insets = this.FindAncestorOfType<StudioTitleBar>() is { } bar ? bar.Margin + bar.Padding : default;
         var ideal = (finalSize.Width - width + insets.Right - insets.Left) / 2;
         var start = Math.Clamp(ideal, menuWidth + GAP, Math.Max(menuWidth + GAP, actionsStart - width - GAP));
         MenuArea.Arrange(new(0, 0, menuWidth, finalSize.Height));

@@ -1,7 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:s="using:NanoInstaller.Studio" xmlns:chrome="using:Avalonia.Controls.Chrome"
              xmlns:icons="using:Material.Icons.Avalonia" x:Class="NanoInstaller.Studio.StudioTitleBar"
-             x:DataType="s:StudioViewModel" Height="42" Background="{DynamicResource StudioSurface}"
+             x:DataType="s:StudioViewModel" Height="{OnPlatform 42, macOS=40}" Background="{DynamicResource StudioSurface}"
              chrome:WindowDecorationProperties.ElementRole="User">
   <UserControl.Styles>
     <Style Selector="Menu icons|MaterialIcon">
@@ -13,7 +13,8 @@
       <Setter Property="Padding" Value="8,5"/>
     </Style>
   </UserControl.Styles>
-  <Border BorderBrush="{DynamicResource StudioBorder}" BorderThickness="0,0,0,1" Padding="10,0"
+  <Border BorderBrush="{DynamicResource StudioBorder}" BorderThickness="{OnPlatform '0,0,0,1', macOS=0}"
+          Padding="{OnPlatform '10,0', macOS='8,0'}"
           Background="Transparent" chrome:WindowDecorationProperties.ElementRole="TitleBar">
     <s:StudioTitleLayout>
       <Menu Name="MainMenu" Background="Transparent" VerticalAlignment="Center"
