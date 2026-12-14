@@ -93,8 +93,7 @@ internal sealed class LayoutRenderer
             _ => controls.Create(item)
         };
         var result = LayoutStyle.Apply(item, content);
-        var onPage = item.Get("OnPage");
-        var enabled = (onPage.Length == 0 || onPage.Equals(model.PageId, StringComparison.OrdinalIgnoreCase))
+        var enabled = LayoutPageFilter.Matches(item.Get("OnPage"), model.PageId)
             && (!bool.TryParse(item.Get("Visible"), out var visible) || visible);
         var states = item.Get("State").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         updates.Add(() => result.IsVisible = enabled && (states.Length == 0 || states.Contains(model.LayoutState))

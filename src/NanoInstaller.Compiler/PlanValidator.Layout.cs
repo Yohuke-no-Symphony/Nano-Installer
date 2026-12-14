@@ -107,10 +107,20 @@ internal sealed partial class PlanValidator
             {
                 throw script.Error(section, "Page", new("Diagnostic.PageOrShared", "Choose either the shared tree or a valid page."));
             }
-            if (control.Get("OnPage") is { Length: > 0 } filter && (!shared || !pages.ContainsKey(filter)))
+            if (control.Get("OnPage") is { Length: > 0 } filter)
             {
-                throw script.Error(section, "OnPage",
-                    new("Diagnostic.OnPageScope", "Only shared controls can filter by an existing page."));
+                if (!shared)
+                {
+                    throw script.Error(section, "OnPage",
+                        new("Diagnostic.OnPageScope", "Only shared controls can filter by an existing page."));
+                }
+                foreach (var id in LayoutPageFilter.Parse(filter))
+                {
+                    if (!pages.ContainsKey(id))
+                    {
+                        throw script.Error(section, "OnPage", new("Diagnostic.UnknownPage", "Unknown page '{0}'.", id));
+                    }
+                }
             }
             if (!shared && type == "PageHost")
             {

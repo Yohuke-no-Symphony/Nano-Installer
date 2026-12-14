@@ -153,7 +153,7 @@ internal static class SourceCompletionProvider
             return null;
         }
         var choices = Choices(script, section, field);
-        if (field is "State" or "Supported")
+        if (field is "State" or "Supported" or "OnPage")
         {
             var items = source[start..end].Split(',', StringSplitOptions.TrimEntries);
             var current = prefix.Count(',');

@@ -43,15 +43,24 @@ internal static class DesignerHierarchy
     internal static string PageFor(ScriptDocument script, string section, string currentPage)
     {
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        HashSet<string>? allowed = null;
         while (seen.Add(section))
         {
             if (script.Get(section, "Page") is { Length: > 0 } page)
             {
                 return page;
             }
-            if (script.Get(section, "OnPage") is { Length: > 0 } scopedPage)
+            if (script.Get(section, "OnPage") is { Length: > 0 } filter)
             {
-                return scopedPage;
+                var ids = LayoutPageFilter.Parse(filter);
+                if (allowed == null)
+                {
+                    allowed = new(ids, StringComparer.OrdinalIgnoreCase);
+                }
+                else
+                {
+                    allowed.IntersectWith(ids);
+                }
             }
             if (script.Get(section, "Parent") is not { Length: > 0 } parent)
             {
@@ -59,7 +68,27 @@ internal static class DesignerHierarchy
             }
             section = "Controls." + parent;
         }
-        return currentPage;
+        if (allowed == null || allowed.Contains(currentPage))
+        {
+            return currentPage;
+        }
+        return ProjectOutline.Items(script, "Pages").Select(ProjectOutline.Id).FirstOrDefault(allowed.Contains) ?? currentPage;
+    }
+
+    internal static string? RewritePageFilter(ScriptDocument script, string section, string original, string? replacement = null)
+    {
+        if (script.Get(section, "OnPage") is not { Length: > 0 } filter || script.Get(section, "Scope") != "Shared" ||
+            ProjectOutline.Group(section) != "Controls")
+        {
+            return null;
+        }
+        var ids = LayoutPageFilter.Parse(filter);
+        if (!ids.Contains(original, StringComparer.OrdinalIgnoreCase))
+        {
+            return null;
+        }
+        return string.Join(',', ids.Select(id => id.Equals(original, StringComparison.OrdinalIgnoreCase) ? replacement : id)
+            .Where(id => id != null));
     }
 
     internal static List<string> Subtree(ScriptDocument script, string section) => Subtree(script, section, out _);
@@ -80,8 +109,7 @@ internal static class DesignerHierarchy
         if (ProjectOutline.Group(section) == "Pages")
         {
             var id = ProjectOutline.Id(section);
-            result.AddRange(controls.Where(item => script.Get(item, "Scope") == "Shared" &&
-                script.Get(item, "OnPage").Equals(id, StringComparison.OrdinalIgnoreCase) && visited.Add(item)));
+            result.AddRange(controls.Where(item => RewritePageFilter(script, item, id) == "" && visited.Add(item)));
         }
         var endOfLevel = result.Count;
         for (var index = 0; index < result.Count; index++)
@@ -238,13 +266,17 @@ internal static class DesignerHierarchy
                 ("Controls", "Controls") => "Parent",
                 ("Pages", "Layout") => "StartPage",
                 ("Pages", "Pages") => "Next",
-                ("Pages", "Controls") => result.Get(other, "Scope") == "Shared" ? "OnPage" : "Page",
+                ("Pages", "Controls") => "Page",
                 ("Styles", "Controls") => "Style",
                 _ => null
             };
             if (reference != null && result.Get(other, reference).Equals(original, StringComparison.OrdinalIgnoreCase))
             {
                 result.Set(other, reference, id);
+            }
+            if (group == "Pages" && RewritePageFilter(result, other, original, id) is { } updated)
+            {
+                result.Set(other, "OnPage", updated);
             }
             if (group == "Pages" && result.Get(other, "Action") == "GoTo" &&
                 result.Get(other, "Target").Equals(original, StringComparison.OrdinalIgnoreCase))

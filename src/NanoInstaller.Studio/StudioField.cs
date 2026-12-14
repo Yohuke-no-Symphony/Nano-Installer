@@ -16,7 +16,14 @@ internal sealed class StudioField : ObservableObject
         Labels = labels;
         DisplayName = labels.FieldName(group, key);
         Choices = choices;
-        Options = [.. choices.Select(choice => new StudioChoice(choice, labels.ChoiceName(group, key, choice)))];
+        if (group == "Controls" && key == "OnPage")
+        {
+            PageFilter = new(this);
+        }
+        else
+        {
+            Options = [.. choices.Select(choice => new StudioChoice(choice, labels.ChoiceName(group, key, choice)))];
+        }
         this.commit = commit;
         Navigate = new(navigate);
         Remove = remove == null ? null : new(remove);
@@ -48,7 +55,8 @@ internal sealed class StudioField : ObservableObject
 
     public StudioLabels Labels { get; }
     public string DisplayName { get; }
-    public StudioChoice[] Options { get; }
+    public StudioChoice[] Options { get; } = [];
+    public StudioPageFilter? PageFilter { get; }
     public StudioChoice? SelectedChoice
     {
         get => Options.FirstOrDefault(choice => choice.Value == Value);
@@ -63,14 +71,15 @@ internal sealed class StudioField : ObservableObject
 
     public string Key { get; }
     public string[] Choices { get; }
-    public bool HasChoices => Choices.Length != 0;
+    public bool HasChoices => HasSingleChoice || PageFilter != null;
+    public bool HasSingleChoice => Options.Length != 0;
     public bool CanBrowseFile { get; }
     public bool CanBrowseFolder { get; }
     public RelayCommand Navigate { get; }
     public RelayCommand? Remove { get; }
     public bool CanRemove => Remove != null;
     public RelayCommand? Follow { get; }
-    public bool CanFollow => Follow != null && Value.Length > 0;
+    public bool CanFollow => Follow != null && Value.Length > 0 && (PageFilter == null || !Value.Contains(','));
     public string ReferenceLabel { get; }
     public AsyncRelayCommand BrowseFile { get; }
     public AsyncRelayCommand BrowseFolder { get; }
@@ -92,6 +101,7 @@ internal sealed class StudioField : ObservableObject
         {
             return false;
         }
+        PageFilter?.Refresh();
         OnPropertyChanged(nameof(SelectedChoice));
         OnPropertyChanged(nameof(CanFollow));
         return true;

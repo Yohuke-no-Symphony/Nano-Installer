@@ -150,7 +150,7 @@ internal sealed class LayoutFlowValidator(ScriptDocument script, InstallPlan pla
             var states = item.Get("State");
             var style = styles.GetValueOrDefault(item.Get("Style"));
             var opacity = item.Get("Opacity", style?.Get("Opacity", "1") ?? "1");
-            if (item.Get("OnPage") is { Length: > 0 } filter && !Same(filter, pageId) ||
+            if (!LayoutPageFilter.Matches(item.Get("OnPage"), pageId) ||
                 Same(item.Get("Visible"), "false") || Same(condition, "false") ||
                 !includeConditional && condition.Length > 0 && !Same(condition, "true") ||
                 double.Parse(opacity, System.Globalization.CultureInfo.InvariantCulture) == 0 ||

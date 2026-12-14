@@ -1,6 +1,31 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:s="using:NanoInstaller.Studio" xmlns:icons="using:Material.Icons.Avalonia" x:Class="NanoInstaller.Studio.FieldEditor"
              x:DataType="s:StudioViewModel">
+  <UserControl.DataTemplates>
+    <DataTemplate DataType="{x:Type s:StudioPageFilter}" x:DataType="s:StudioPageFilter">
+      <DropDownButton Name="PagePicker" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch"
+                      CornerRadius="6" AutomationProperties.Name="{Binding DisplayName}" ToolTip.Tip="{Binding Summary}">
+        <TextBlock Text="{Binding Summary}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+        <DropDownButton.Flyout>
+          <Flyout Placement="BottomEdgeAlignedLeft" FlyoutPresenterClasses="pagePicker">
+            <ScrollViewer MinWidth="{Binding #PagePicker.Bounds.Width}" MaxHeight="320" HorizontalScrollBarVisibility="Disabled">
+              <ItemsControl ItemsSource="{Binding Pages}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate><VirtualizingStackPanel/></ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="s:StudioPageChoice">
+                    <CheckBox Content="{Binding Id}" IsChecked="{Binding IsChecked,Mode=TwoWay}"
+                              HorizontalAlignment="Stretch" Margin="10,0" AutomationProperties.Name="{Binding Id}"/>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </ScrollViewer>
+          </Flyout>
+        </DropDownButton.Flyout>
+      </DropDownButton>
+    </DataTemplate>
+  </UserControl.DataTemplates>
   <UserControl.Resources>
     <s:SectionIdConverter x:Key="SectionId"/>
     <ControlTheme x:Key="FieldGroupHeader" TargetType="ToggleButton">
@@ -36,8 +61,9 @@
         <Panel Classes="fieldValue">
           <TextBox Text="{Binding Value,Mode=TwoWay}" IsVisible="{Binding !HasChoices}" CornerRadius="6"
                    MinHeight="34" Padding="9,5" VerticalContentAlignment="Center" AutomationProperties.Name="{Binding DisplayName}"/>
-          <ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding SelectedChoice,Mode=TwoWay}" IsVisible="{Binding HasChoices}"
+          <ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding SelectedChoice,Mode=TwoWay}" IsVisible="{Binding HasSingleChoice}"
                     HorizontalAlignment="Stretch" CornerRadius="6" AutomationProperties.Name="{Binding DisplayName}"/>
+          <ContentControl Content="{Binding PageFilter}" IsVisible="{Binding !!PageFilter}" HorizontalContentAlignment="Stretch"/>
         </Panel>
         <TextBlock Grid.Row="0" Grid.Column="0" Classes="fieldKey" Text="{Binding DisplayName}" Foreground="{DynamicResource StudioMuted}"
                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Key}"/>
@@ -64,6 +90,9 @@
     </DataTemplate>
   </UserControl.Resources>
   <UserControl.Styles>
+    <Style Selector="FlyoutPresenter.pagePicker">
+      <Setter Property="Padding" Value="0,4"/>
+    </Style>
     <Style Selector="Grid.fieldRow">
       <Setter Property="Margin" Value="0,0,0,14"/>
     </Style>

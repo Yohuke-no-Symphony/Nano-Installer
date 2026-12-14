@@ -122,6 +122,7 @@
     "Controls.Text": "Text",
     "Controls.TextBox": "Text box",
     "Controls.WrapPanel": "Wrap panel",
+    "Designer.AllPages": "All pages",
     "Designer.SnapContainer": "Snap to container edges and centers (hold Alt to suspend)",
     "Designer.SnapControls": "Snap to other controls (hold Alt to suspend)",
     "Designer.SnapGrid": "Snap to grid (hold Alt to suspend)",

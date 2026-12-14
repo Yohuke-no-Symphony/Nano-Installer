@@ -111,7 +111,7 @@ Text={{Install.Drive}} {{formatBytes(Disk.AvailableBytes)}}
 | `[Window]` | `Width`、`Height`、`MinWidth`、`MinHeight` 为设备无关像素。`CanResize` 控制缩放，`Title` 可带语言后缀。`Icon` 使用图片，PE 图标仍由 `Setup.Icon` 指定。 |
 | `[Layout]` | `Version=2`，`Root` 指向共享树根节点，`StartPage` 指向按 `Order` 排序的第一个交互页，必须无条件可见。布局只渲染声明的内容。 |
 | `[Pages.Id]` | `Type` 可用 `Custom` 或下文列出的旧版页面类型。`Title`、`StepTitle`、`Text`、`Description` 可本地化。`Next` 可指定后续页，默认使用下一个可见交互页。`Condition` 控制可选页面。 |
-| `[Controls.Id]` | `Scope=Shared` 表示共享区域，可用 `OnPage=Welcome` 将该节点及其子树限定在某一页。页面元素指定 `Page=Welcome`。使用 `Parent` 引用同一范围内的容器。共享树中必须有一个 `PageHost`。 |
+| `[Controls.Id]` | `Scope=Shared` 表示共享区域。`OnPage` 可填一个或多个页面 ID，用逗号分隔。例如 `OnPage=Welcome,Options` 将该节点及其子树限定在这两页。留空或省略时不限制页面。页面元素指定 `Page=Welcome`。使用 `Parent` 引用同一范围内的容器。共享树中必须有一个 `PageHost`。 |
 | `[Styles.Id]` | 用 `Style=Id` 引用。局部字段覆盖样式。可设置宽高及上下限、对齐、`Margin`、`Padding`、`Spacing`、`FontSize`、`FontFamily`、`FontWeight`、`TextAlignment`、`Stretch`、`Background`、`Foreground`、`BorderBrush`、`BorderThickness`、`CornerRadius`、`Opacity`。颜色支持 `#RRGGBB` 和 `#AARRGGBB`。 |
 
 容器有 `Grid`、`StackPanel`、`Border`、`Canvas`、`WrapPanel`、`DockPanel` 和 `ScrollViewer`。网格支持 `Rows=Auto,*,48`、`Columns=2*,*`，用 `Row`、`Column`、`RowSpan`、`ColumnSpan` 放置元素。自由画布使用 `X`、`Y`，停靠容器用 `Dock`。可用 `Visible=false` 隐藏，`Locked=true` 锁定编辑。`Condition` 和 `State` 同时满足才显示，多个状态用逗号分隔。

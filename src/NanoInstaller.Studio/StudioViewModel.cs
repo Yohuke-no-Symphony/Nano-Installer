@@ -856,12 +856,18 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
             return;
         }
         var affected = new List<string>(remove);
+        var pageFilters = new Dictionary<string, string>();
         if (Group == "Pages" && UsesLayout)
         {
             var id = ProjectOutline.Id(section);
             var excluded = new HashSet<string>(remove, StringComparer.OrdinalIgnoreCase);
             foreach (var other in script.Sections.Where(item => !excluded.Contains(item)))
             {
+                if (DesignerHierarchy.RewritePageFilter(script, other, id) is { } updated)
+                {
+                    affected.Add(other + ".OnPage");
+                    pageFilters.Add(other, updated);
+                }
                 if (script.Get(other, "Next").Equals(id, StringComparison.OrdinalIgnoreCase))
                 {
                     affected.Add(other + ".Next");
@@ -887,6 +893,10 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
             foreach (var item in remove)
             {
                 copy.Remove(item);
+            }
+            foreach (var (control, filter) in pageFilters)
+            {
+                copy.Set(control, "OnPage", filter);
             }
             if (Group == "Pages" && UsesLayout)
             {
