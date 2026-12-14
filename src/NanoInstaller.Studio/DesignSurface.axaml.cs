@@ -142,10 +142,7 @@ public sealed partial class DesignSurface : UserControl, IDisposable
         {
             return null;
         }
-        var container = LayoutVocabulary.Containers.Contains(type);
-        var size = new Size(container || type == "DirectoryPicker" ? 360 : 180,
-            container || type is "ComponentList" or "LicenseViewer" or "StepList" ? 120 : 38);
-        return placement?.Resolve(point, size, model.SnapOptions(modifiers));
+        return placement?.Resolve(point, type, model.SnapOptions(modifiers));
     }
 
     internal void Place(Window root, Point location, string type, KeyModifiers modifiers)
@@ -207,6 +204,7 @@ public sealed partial class DesignSurface : UserControl, IDisposable
         var opacity = control.Opacity;
         var offset = (Vector)(pressed.Position - bounds.Position);
         var position = DesignerTarget.Current(document.Script!, section);
+        var type = document.Script!.Get(section, "Type");
         gesture = new(host, document, root, e.Pointer, e.GetPosition(root))
         {
             Moved = (point, modifiers) =>
@@ -216,7 +214,7 @@ public sealed partial class DesignSurface : UserControl, IDisposable
                     control.Opacity = .55;
                     if (handle == default)
                     {
-                        placement?.Resolve(current, bounds.Size, document.SnapOptions(modifiers), control, offset);
+                        placement?.Resolve(current, type, document.SnapOptions(modifiers), control, offset);
                     }
                     else
                     {
@@ -241,7 +239,7 @@ public sealed partial class DesignSurface : UserControl, IDisposable
                     }
                 }
                 else if (root.InputHitTest(point) is Visual target && ContainsPreview(target) &&
-                    placement?.Resolve(current, bounds.Size, document.SnapOptions(modifiers), control, offset) is { } destination)
+                    placement?.Resolve(current, type, document.SnapOptions(modifiers), control, offset) is { } destination)
                 {
                     overlay.Preview(null);
                     document.Designer.Move(section, destination);

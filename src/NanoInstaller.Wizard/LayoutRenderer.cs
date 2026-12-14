@@ -1,5 +1,7 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Media;
 using NanoInstaller.Core;
 
 namespace NanoInstaller.Wizard;
@@ -148,6 +150,18 @@ internal sealed class LayoutRenderer
                 case Canvas:
                     Canvas.SetLeft(control, LayoutStyle.Number(child, "X"));
                     Canvas.SetTop(control, LayoutStyle.Number(child, "Y"));
+                    break;
+                case StackPanel stack when control is Image { Stretch: Stretch.Uniform, Source: { } source } image:
+                    var box = LayoutHelper.ApplyLayoutConstraints(image, Size.Infinity);
+                    var fitted = image.Stretch.CalculateSize(box, source.Size, image.StretchDirection);
+                    if (stack.Orientation == Orientation.Horizontal && fitted.Width < image.Width)
+                    {
+                        image.Width = fitted.Width;
+                    }
+                    else if (stack.Orientation == Orientation.Vertical && fitted.Height < image.Height)
+                    {
+                        image.Height = fitted.Height;
+                    }
                     break;
                 case DockPanel when Enum.TryParse<Dock>(child.Get("Dock"), out var dock):
                     DockPanel.SetDock(control, dock);

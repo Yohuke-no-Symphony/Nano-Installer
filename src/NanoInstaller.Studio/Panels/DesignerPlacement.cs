@@ -44,7 +44,7 @@ internal sealed class DesignerPlacement(Grid host, DesignerOverlay overlay, Wiza
         return null;
     }
 
-    internal DesignerTarget? Resolve(Point point, Size size, DesignerSnapOptions options, Control? moving = null, Vector offset = default)
+    internal DesignerTarget? Resolve(Point point, string controlType, DesignerSnapOptions options, Control? moving = null, Vector offset = default)
     {
         overlay.Preview(null);
         if (model.Script is not { } script || !new Rect(host.Bounds.Size).Contains(point))
@@ -87,11 +87,12 @@ internal sealed class DesignerPlacement(Grid host, DesignerOverlay overlay, Wiza
         }
         var local = point - origin;
         var margin = moving?.Margin ?? default;
-        var desired = new Rect(point - offset, size);
         if (!PrepareTarget(script, parent, area, moving, target))
         {
             return null;
         }
+        var size = moving?.Bounds.Size ?? DesignerControlDefaults.FixedSize(controlType, type, model.UsesLayout);
+        var desired = new Rect(point - offset, size ?? area.Size);
         if (type == "Canvas")
         {
             var resolver = new DesignerSnapResolver(area, siblings, model.Zoom, options);
@@ -112,7 +113,7 @@ internal sealed class DesignerPlacement(Grid host, DesignerOverlay overlay, Wiza
                 grid.Bounds.Height, sameParent ? Grid.GetRowSpan(moving!) : 1);
             var cell = new Rect(origin.X + column.Start, origin.Y + row.Start, column.Length, row.Length);
             var resolver = new DesignerSnapResolver(cell, siblings, model.Zoom, options);
-            var aligned = resolver.Align(target with { Column = column.Index, Row = row.Index }, desired, margin, true, true);
+            var aligned = resolver.Align(target with { Column = column.Index, Row = row.Index }, desired, margin, size.HasValue, size.HasValue);
             overlay.Preview(cell, aligned.Vertical, aligned.Horizontal, options.Grid ? cell : null);
             return aligned.Target;
         }
@@ -127,7 +128,7 @@ internal sealed class DesignerPlacement(Grid host, DesignerOverlay overlay, Wiza
             across ? siblings[^1].Box.TopRight : siblings[^1].Box.BottomLeft;
         var insertion = across ? new Rect(edge.X, origin.Y, 3, area.Height) : new Rect(origin.X, edge.Y, area.Width, 3);
         target = target with { Before = next.Id ?? "" };
-        if (parent is DockPanel or WrapPanel)
+        if (parent is DockPanel or WrapPanel || !size.HasValue)
         {
             overlay.Preview(insertion);
             return target;

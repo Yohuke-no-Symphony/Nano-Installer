@@ -798,9 +798,7 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
         document.Modify(copy =>
         {
             copy.Set(section, "Type", type);
-            var container = LayoutVocabulary.Containers.Contains(type);
-            copy.Set(section, "Width", container || type == "DirectoryPicker" ? "360" : "180");
-            copy.Set(section, "Height", container || type is "ComponentList" or "LicenseViewer" or "StepList" ? "120" : "38");
+            DesignerControlDefaults.ApplySize(copy, section, type, target);
             DesignerHierarchy.Place(copy, section, target);
             if (type is "Button" or "Text" or "CheckBox" or "RadioButton")
             {
