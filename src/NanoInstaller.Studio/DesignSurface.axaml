@@ -2,7 +2,8 @@
              xmlns:s="using:NanoInstaller.Studio" x:Class="NanoInstaller.Studio.DesignSurface" x:DataType="s:StudioViewModel">
   <Border Background="{DynamicResource StudioCanvas}" ClipToBounds="True">
     <Grid RowDefinitions="*,Auto">
-      <ScrollViewer Name="Viewport" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+      <ScrollViewer Name="Viewport" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                    BringIntoViewOnFocusChange="False">
         <Border Background="{DynamicResource StudioSurface}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="18" CornerRadius="7"
                 ClipToBounds="True" BoxShadow="0 5 18 0 #1C23365F">
           <LayoutTransformControl>

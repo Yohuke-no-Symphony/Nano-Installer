@@ -49,15 +49,15 @@ public sealed class PreviewTests
         await wizard.NextAsync();
         await wizard.NextAsync();
         Assert.True(wizard.Success, wizard.Error);
-        Assert.Contains(studio.Output, line => line.Contains(@"plugins\addon.dll"));
-        Assert.Contains(studio.Output, line => line.Contains(@"data\cache"));
-        Assert.Contains(studio.Output, line => line.Contains(@"HKLM\Software\Vendor\MyApp") && line.Contains(wizard.Directory));
-        Assert.Contains(studio.Output, line => line.Contains("Desktop") && line.Contains("My App.lnk"));
-        Assert.Contains(studio.Output, line => line.Contains("Environment") && line.Contains("plugins"));
+        Assert.Contains(studio.Output, line => line.Detail.Contains(@"plugins\addon.dll"));
+        Assert.Contains(studio.Output, line => line.Detail.Contains(@"data\cache"));
+        Assert.Contains(studio.Output, line => line.Detail.Contains(@"HKLM\Software\Vendor\MyApp") && line.Detail.Contains(wizard.Directory));
+        Assert.Contains(studio.Output, line => line.Detail.Contains("Desktop") && line.Detail.Contains("My App.lnk"));
+        Assert.Contains(studio.Output, line => line.Detail.Contains("Environment") && line.Detail.Contains("plugins"));
         Assert.Equal(1, studio.BottomTab);
         await request.Simulate!(request.Defaults, CancellationToken.None);
-        Assert.DoesNotContain(studio.Output, line => line.Contains("addon.dll") || line.Contains("cache") ||
-            line.Contains("Desktop") || line.Contains("HKLM"));
+        Assert.DoesNotContain(studio.Output, line => line.Detail.Contains("addon.dll") || line.Detail.Contains("cache") ||
+            line.Detail.Contains("Desktop") || line.Detail.Contains("HKLM"));
     }
 
     /// <summary>A scanned manifest is reused without reopening any input files and invalidated on edit.</summary>
@@ -77,12 +77,12 @@ public sealed class PreviewTests
             payload.Delete(true);
             var scanned = studio.CreatePreview()!;
             await scanned.Simulate!(scanned.Defaults, TestContext.Current.CancellationToken);
-            Assert.Contains(studio.Output, line => line.Contains("data.bin"));
+            Assert.Contains(studio.Output, line => line.Detail.Contains("data.bin"));
             studio.Source += "\n; new revision";
             var edited = studio.CreatePreview()!;
             await edited.Simulate!(edited.Defaults, TestContext.Current.CancellationToken);
-            Assert.DoesNotContain(studio.Output, line => line.Contains("data.bin"));
-            Assert.Contains(studio.Output, line => line.Contains("MyApp.exe"));
+            Assert.DoesNotContain(studio.Output, line => line.Detail.Contains("data.bin"));
+            Assert.Contains(studio.Output, line => line.Detail.Contains("MyApp.exe"));
             Assert.Single(directory.GetFiles());
             Assert.Empty(directory.GetDirectories());
         }

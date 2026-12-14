@@ -73,7 +73,7 @@ internal sealed class TemplateThumbnail : UserControl
             if (generation == revision)
             {
                 Clear();
-                Content = new TextBlock { Text = error.Message, TextWrapping = TextWrapping.Wrap, MaxLines = 4 };
+                Content = new TextBlock { Text = new StudioLabels(item.Language).Describe(error), TextWrapping = TextWrapping.Wrap, MaxLines = 4 };
             }
         }
     }

@@ -131,11 +131,12 @@ public sealed partial class DesignSurface : UserControl, IDisposable
         guide.IsVisible = active;
         if (!active)
         {
+            placement?.EndGesture();
             overlay.Preview(null);
         }
     }
 
-    internal DesignerTarget? ShowPlacement(Window root, Point location, string type)
+    internal DesignerTarget? ShowPlacement(Window root, Point location, string type, KeyModifiers modifiers)
     {
         if (model is not { IsDesigner: true, CanEdit: true } || root.TranslatePoint(location, host) is not { } point)
         {
@@ -144,17 +145,17 @@ public sealed partial class DesignSurface : UserControl, IDisposable
         var container = LayoutVocabulary.Containers.Contains(type);
         var size = new Size(container || type == "DirectoryPicker" ? 360 : 180,
             container || type is "ComponentList" or "Summary" or "LicenseViewer" or "StepList" ? 120 : 38);
-        return placement?.Resolve(point, size);
+        return placement?.Resolve(point, size, model.SnapOptions(modifiers));
     }
 
-    internal void Place(Window root, Point location, string type)
+    internal void Place(Window root, Point location, string type, KeyModifiers modifiers)
     {
         if (refreshTimer.IsEnabled)
         {
             RenderPreview(null, EventArgs.Empty);
             root.UpdateLayout();
         }
-        if (ShowPlacement(root, location, type) is { } target)
+        if (ShowPlacement(root, location, type, modifiers) is { } target)
         {
             overlay.Preview(null);
             model?.AddControl(type, target);
@@ -208,22 +209,22 @@ public sealed partial class DesignSurface : UserControl, IDisposable
         var position = DesignerTarget.Current(document.Script!, section);
         gesture = new(host, document, root, e.Pointer, e.GetPosition(root))
         {
-            Moved = point =>
+            Moved = (point, modifiers) =>
             {
                 if (root.TranslatePoint(point, host) is { } current)
                 {
                     control.Opacity = .55;
                     if (handle == default)
                     {
-                        placement?.Resolve(current, bounds.Size, control, offset);
+                        placement?.Resolve(current, bounds.Size, document.SnapOptions(modifiers), control, offset);
                     }
                     else
                     {
-                        overlay.Preview(ResizeBounds(current));
+                        ResizeBounds(current, modifiers, true);
                     }
                 }
             },
-            Released = (point, dragged) =>
+            Released = (point, dragged, modifiers) =>
             {
                 if (!dragged || root.TranslatePoint(point, host) is not { } current)
                 {
@@ -231,12 +232,16 @@ public sealed partial class DesignSurface : UserControl, IDisposable
                 }
                 if (handle != default)
                 {
-                    var resized = ResizeBounds(current);
-                    document.Designer.Resize(section, position.X + (int)Math.Round(resized.X - bounds.X),
-                        position.Y + (int)Math.Round(resized.Y - bounds.Y), (int)Math.Round(resized.Width), (int)Math.Round(resized.Height));
+                    var resized = ResizeBounds(current, modifiers, false);
+                    if (resized != bounds)
+                    {
+                        document.Designer.Resize(section, position.X + (int)Math.Round(resized.X - bounds.X),
+                            position.Y + (int)Math.Round(resized.Y - bounds.Y), handle.X == 0 ? null : (int)Math.Round(resized.Width),
+                            handle.Y == 0 ? null : (int)Math.Round(resized.Height));
+                    }
                 }
                 else if (root.InputHitTest(point) is Visual target && ContainsPreview(target) &&
-                    placement?.Resolve(current, bounds.Size, control, offset) is { } destination)
+                    placement?.Resolve(current, bounds.Size, document.SnapOptions(modifiers), control, offset) is { } destination)
                 {
                     overlay.Preview(null);
                     document.Designer.Move(section, destination);
@@ -245,26 +250,16 @@ public sealed partial class DesignSurface : UserControl, IDisposable
             Reset = () =>
             {
                 control.Opacity = opacity;
+                placement?.EndGesture();
                 overlay.Preview(null);
                 gesture = null;
             }
         };
         gesture.Capture();
 
-        Rect ResizeBounds(Point current)
-        {
-            var delta = current - pressed.Position;
-            var width = Constrain(bounds.Width + handle.X * delta.X, control.MinWidth, control.MaxWidth);
-            var height = Constrain(bounds.Height + handle.Y * delta.Y, control.MinHeight, control.MaxHeight);
-            return new(handle.X < 0 ? bounds.Right - width : bounds.X, handle.Y < 0 ? bounds.Bottom - height : bounds.Y, width, height);
-        }
-    }
-
-    private static double Constrain(double value, double minimum, double maximum)
-    {
-        const double MAX_SIZE = 65534;
-        minimum = Math.Clamp(minimum, 1, MAX_SIZE);
-        return Math.Clamp(value, minimum, Math.Clamp(maximum, minimum, MAX_SIZE));
+        Rect ResizeBounds(Point current, KeyModifiers modifiers, bool preview) =>
+            placement?.Resize(control, position, bounds, handle, (Vector)(current - pressed.Position),
+                document.SnapOptions(modifiers), preview) ?? bounds;
     }
 
     private void Disconnect()

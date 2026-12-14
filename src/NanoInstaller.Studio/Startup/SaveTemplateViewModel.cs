@@ -33,7 +33,7 @@ internal sealed partial class SaveTemplateViewModel(StudioLabels labels, LayoutT
         catch (Exception error) when (error is ScriptException or ArgumentException or IOException or
             InvalidDataException or UnauthorizedAccessException or NotSupportedException)
         {
-            Error = error.Message;
+            Error = Labels.Describe(error);
             return;
         }
         finally

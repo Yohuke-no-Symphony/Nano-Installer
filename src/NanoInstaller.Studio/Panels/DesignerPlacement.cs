@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Layout;
 using Avalonia.VisualTree;
 using NanoInstaller.Dsl;
 using NanoInstaller.Wizard;
@@ -9,6 +10,11 @@ namespace NanoInstaller.Studio;
 internal sealed class DesignerPlacement(Grid host, DesignerOverlay overlay, WizardView view, StudioViewModel model)
 {
     private Control[]? items;
+    private Control? lastParent;
+    private Control? lastMoving;
+    private Rect lastArea;
+    private (string Id, Rect Box)[] siblings = [];
+
     private Control[] Items => items ??= view.GetVisualDescendants().OfType<Control>()
         .Where(control => control.Tag is string id && model.Script?.Find("Controls." + id) != null).Reverse().ToArray();
 
@@ -38,7 +44,7 @@ internal sealed class DesignerPlacement(Grid host, DesignerOverlay overlay, Wiza
         return null;
     }
 
-    internal DesignerTarget? Resolve(Point point, Size size, Control? moving = null, Vector offset = default)
+    internal DesignerTarget? Resolve(Point point, Size size, DesignerSnapOptions options, Control? moving = null, Vector offset = default)
     {
         overlay.Preview(null);
         if (model.Script is not { } script || !new Rect(host.Bounds.Size).Contains(point))
@@ -68,82 +74,206 @@ internal sealed class DesignerPlacement(Grid host, DesignerOverlay overlay, Wiza
             return null;
         }
         var type = target.ContainerType(script);
-        if (parent is Border { Child: Panel { Tag: null } panel } && type is "Grid" or "Canvas")
+        if (parent is Border { Child: Control { Tag: null } inner })
         {
-            parent = panel;
-            origin = panel.TranslatePoint(default, host) ?? origin;
+            parent = inner;
+            origin = inner.TranslatePoint(default, host) ?? origin;
+        }
+        var area = new Rect(origin, parent.Bounds.Size);
+        if (parent is Border frame)
+        {
+            area = area.Deflate(frame.BorderThickness).Deflate(frame.Padding);
+            origin = area.Position;
         }
         var local = point - origin;
-        var siblings = Items.Where(item => item != moving && item.Tag is string key && target.IsSameParent(script, "Controls." + key))
-            .Select(item => (Id: "Controls." + item.Tag, Box: BoundsOf(item))).Where(item => item.Box.HasValue)
-            .Select(item => (item.Id, Box: item.Box!.Value)).ToArray();
+        var margin = moving?.Margin ?? default;
+        var desired = new Rect(point - offset, size);
+        if (!PrepareTarget(script, parent, area, moving, target))
+        {
+            return null;
+        }
         if (type == "Canvas")
         {
-            var x = point.X - offset.X;
-            var y = point.Y - offset.Y;
-            var area = new Rect(origin, parent.Bounds.Size);
-            var boxes = siblings.Select(sibling => sibling.Box).Append(area);
-            var vertical = Snap(ref x, size.Width, boxes.SelectMany(box => new[] { box.Left, box.Center.X, box.Right }));
-            var horizontal = Snap(ref y, size.Height, boxes.SelectMany(box => new[] { box.Top, box.Center.Y, box.Bottom }));
-            x = Math.Clamp(x - origin.X, 0, Math.Max(0, area.Width - size.Width));
-            y = Math.Max(0, y - origin.Y);
-            if (model.UsesLayout)
+            var resolver = new DesignerSnapResolver(area, siblings, model.Zoom, options);
+            var snap = resolver.Move(desired, margin, !model.UsesLayout);
+            overlay.Preview(snap.Bounds, snap.Vertical, snap.Horizontal, options.Grid ? area : null);
+            return target with
             {
-                y = Math.Min(y, Math.Max(0, area.Height - size.Height));
-            }
-            overlay.Preview(new Rect(origin.X + x, origin.Y + y, size.Width, size.Height), vertical, horizontal);
-            return target with { X = (int)Math.Round(x), Y = (int)Math.Round(y) };
+                X = (int)Math.Round(snap.Bounds.X - origin.X - margin.Left),
+                Y = (int)Math.Round(snap.Bounds.Y - origin.Y - margin.Top)
+            };
         }
         if (type == "Grid" && parent is Grid grid && model.UsesLayout)
         {
-            var column = Track(local.X, grid.ColumnDefinitions.Select(item => item.ActualWidth), grid.ColumnSpacing, grid.Bounds.Width);
-            var row = Track(local.Y, grid.RowDefinitions.Select(item => item.ActualHeight), grid.RowSpacing, grid.Bounds.Height);
-            overlay.Preview(new Rect(origin.X + column.Start, origin.Y + row.Start, column.Length, row.Length));
-            return target with { Column = column.Index, Row = row.Index };
+            var sameParent = moving?.GetVisualParent() == grid;
+            var column = Track(local.X, grid.ColumnDefinitions.Select(item => item.ActualWidth), grid.ColumnSpacing,
+                grid.Bounds.Width, sameParent ? Grid.GetColumnSpan(moving!) : 1);
+            var row = Track(local.Y, grid.RowDefinitions.Select(item => item.ActualHeight), grid.RowSpacing,
+                grid.Bounds.Height, sameParent ? Grid.GetRowSpan(moving!) : 1);
+            var cell = new Rect(origin.X + column.Start, origin.Y + row.Start, column.Length, row.Length);
+            var resolver = new DesignerSnapResolver(cell, siblings, model.Zoom, options);
+            var aligned = resolver.Align(target with { Column = column.Index, Row = row.Index }, desired, margin, true, true);
+            overlay.Preview(cell, aligned.Vertical, aligned.Horizontal, options.Grid ? cell : null);
+            return aligned.Target;
         }
-        var across = type == "WrapPanel" ? script.Get(section, "Orientation") != "Vertical" :
-            script.Get(section, "Orientation") == "Horizontal";
-        var ordered = siblings.OrderBy(item => across ? item.Box.Center.X : item.Box.Center.Y).ToArray();
-        var next = ordered.FirstOrDefault(item => across ? item.Box.Center.X > point.X : item.Box.Center.Y > point.Y);
-        var edge = next.Id != null ? next.Box.TopLeft : ordered.Length == 0 ? origin :
-            across ? ordered[^1].Box.TopRight : ordered[^1].Box.BottomLeft;
-        overlay.Preview(across ? new(edge.X, origin.Y, 3, parent.Bounds.Height) : new(origin.X, edge.Y, parent.Bounds.Width, 3));
-        return target with { Before = next.Id ?? "" };
+        var across = parent switch
+        {
+            WrapPanel wrap => wrap.Orientation == Orientation.Horizontal,
+            StackPanel stack => stack.Orientation == Orientation.Horizontal,
+            _ => false
+        };
+        var next = siblings.FirstOrDefault(item => across ? item.Box.Center.X > point.X : item.Box.Center.Y > point.Y);
+        var edge = next.Id != null ? next.Box.TopLeft : siblings.Length == 0 ? origin :
+            across ? siblings[^1].Box.TopRight : siblings[^1].Box.BottomLeft;
+        var insertion = across ? new Rect(edge.X, origin.Y, 3, area.Height) : new Rect(origin.X, edge.Y, area.Width, 3);
+        target = target with { Before = next.Id ?? "" };
+        if (parent is DockPanel or WrapPanel)
+        {
+            overlay.Preview(insertion);
+            return target;
+        }
+        var stackResolver = new DesignerSnapResolver(area, siblings, model.Zoom, options);
+        var placement = stackResolver.Align(target, desired, margin, !across, across);
+        overlay.Preview(insertion, placement.Vertical, placement.Horizontal, options.Grid ? area : null);
+        return placement.Target;
     }
 
-    private double? Snap(ref double origin, double dimension, IEnumerable<double> positions)
+    internal Rect Resize(Control moving, DesignerTarget target, Rect bounds, (int X, int Y) handle, Vector delta,
+        DesignerSnapOptions options, bool preview)
     {
-        double? marker = null;
-        var tolerance = 4 / model.Zoom;
-        var shift = 0d;
-        foreach (var position in positions)
+        if (model.Script is not { } script || moving.GetVisualParent() is not Control parent || BoundsOf(parent) is not { } area)
         {
-            for (var i = 0; i < 3; i++)
+            return bounds;
+        }
+        if (!PrepareTarget(script, parent, area, moving, target))
+        {
+            return bounds;
+        }
+        var anchor = new Vector(handle.X < 0 ? 1 : 0, handle.Y < 0 ? 1 : 0);
+        var maxWidth = moving.MaxWidth;
+        var maxHeight = moving.MaxHeight;
+        if (target.ContainerType(script) == "Canvas")
+        {
+            var content = area.Deflate(moving.Margin);
+            maxWidth = Math.Min(maxWidth, handle.X < 0 ? bounds.Right - content.Left : content.Right - bounds.Left);
+            if (model.UsesLayout || handle.Y < 0)
             {
-                var delta = position - origin - dimension * i / 2;
-                if (Math.Abs(delta) < tolerance)
-                {
-                    tolerance = Math.Abs(delta);
-                    shift = delta;
-                    marker = position;
-                }
+                maxHeight = Math.Min(maxHeight, handle.Y < 0 ? bounds.Bottom - content.Top : content.Bottom - bounds.Top);
             }
         }
-        origin += shift;
-        return marker;
+        else
+        {
+            if (parent is Grid && LayoutInformation.GetPreviousArrangeBounds(moving) is { } slot)
+            {
+                area = new Rect(area.X + slot.X, area.Y + slot.Y, slot.Width, slot.Height);
+            }
+            if (parent is Border frame)
+            {
+                area = area.Deflate(frame.BorderThickness).Deflate(frame.Padding);
+            }
+            var content = area.Deflate(moving.Margin);
+            if (parent is Grid or Border or StackPanel { Orientation: Orientation.Vertical })
+            {
+                maxWidth = Math.Min(maxWidth, content.Width);
+            }
+            if (parent is Grid or Border or StackPanel { Orientation: Orientation.Horizontal })
+            {
+                maxHeight = Math.Min(maxHeight, content.Height);
+            }
+            var horizontal = moving.HorizontalAlignment switch
+            {
+                HorizontalAlignment.Left => 0,
+                HorizontalAlignment.Right => 1,
+                _ => .5
+            };
+            var vertical = moving.VerticalAlignment switch
+            {
+                VerticalAlignment.Top => 0,
+                VerticalAlignment.Bottom => 1,
+                _ => .5
+            };
+            if (parent is StackPanel stack)
+            {
+                if (stack.Orientation == Orientation.Horizontal)
+                {
+                    horizontal = 0;
+                }
+                else
+                {
+                    vertical = 0;
+                }
+            }
+            anchor = new(horizontal, vertical);
+        }
+        var resolver = new DesignerSnapResolver(area, siblings, model.Zoom, options);
+        var snap = resolver.Resize(bounds, handle, delta, new(moving.MinWidth, moving.MinHeight), new(maxWidth, maxHeight), anchor);
+        if (preview)
+        {
+            overlay.Preview(snap.Bounds, snap.Vertical, snap.Horizontal, options.Grid ? area : null);
+        }
+        return snap.Bounds;
     }
 
-    private static (int Index, double Start, double Length) Track(double coordinate, IEnumerable<double> tracks, double spacing, double fallback)
+    internal void EndGesture() => lastParent = lastMoving = null;
+
+    private bool PrepareTarget(ScriptDocument script, Control parent, Rect area, Control? moving, DesignerTarget target)
+    {
+        if (lastParent == parent && lastMoving == moving && lastArea == area)
+        {
+            return true;
+        }
+        if (!DesignerHierarchy.Accepts(script, target, moving?.Tag is string id ? "Controls." + id : null))
+        {
+            return false;
+        }
+        lastParent = parent;
+        lastMoving = moving;
+        lastArea = area;
+        var visible = new List<(string Id, Rect Box)>();
+        foreach (var item in Items)
+        {
+            if (item == moving || item.Opacity <= 0 || item.Tag is not string key ||
+                !target.IsSameParent(script, "Controls." + key) || BoundsOf(item) is not { } box)
+            {
+                continue;
+            }
+            if (!item.GetVisualAncestors().TakeWhile(ancestor => ancestor != host).OfType<Control>()
+                .Any(ancestor => ancestor.Opacity <= 0 || ancestor.ClipToBounds &&
+                    BoundsOf(ancestor) is { } bounds && !bounds.Intersects(box)))
+            {
+                visible.Add(("Controls." + key, box));
+            }
+        }
+        visible.Reverse();
+        siblings = [.. visible];
+        return true;
+    }
+
+    private static (int Index, double Start, double Length) Track(double coordinate, IEnumerable<double> tracks, double spacing, double fallback, int span)
     {
         var index = 0;
         var start = 0d;
         (int Index, double Start, double Length) result = (0, 0, fallback);
+        var remaining = 0;
         foreach (var length in tracks)
         {
+            if (remaining > 0)
+            {
+                result.Length += spacing + length;
+                if (--remaining == 0)
+                {
+                    break;
+                }
+                continue;
+            }
             result = (index++, start, length);
             if (coordinate < start + length + spacing / 2)
             {
-                break;
+                remaining = span - 1;
+                if (remaining <= 0)
+                {
+                    break;
+                }
             }
             start += length + spacing;
         }

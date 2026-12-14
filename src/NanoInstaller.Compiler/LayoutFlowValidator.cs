@@ -14,12 +14,12 @@ internal sealed class LayoutFlowValidator(ScriptDocument script, InstallPlan pla
     {
         if (!nodes.ContainsKey(plan.Layout.GetValueOrDefault("Root", "")))
         {
-            throw script.Error("Layout", "Root", "Select the shared layout root.", "NS250");
+            throw script.Error("Layout", "Root", new("Diagnostic.LayoutRoot", "Select the shared layout root."), "NS250");
         }
         var hosts = plan.Controls.Where(c => c.Get("Type") == "PageHost").ToArray();
         if (hosts.Length != 1)
         {
-            throw script.Error("Layout", "Root", "The shared layout needs one PageHost.", "NS250");
+            throw script.Error("Layout", "Root", new("Diagnostic.PageHostCount", "The shared layout needs one PageHost."), "NS250");
         }
         host = hosts[0];
         var progress = FindStatePage("Progress");
@@ -28,7 +28,8 @@ internal sealed class LayoutFlowValidator(ScriptDocument script, InstallPlan pla
         if (sequence.Count == 0 || !Same(sequence[0].Id, plan.Layout.GetValueOrDefault("StartPage", "")) ||
             sequence[0].Get("Condition").Length > 0)
         {
-            throw script.Error("Layout", "StartPage", "The first interactive page must be unconditional and match StartPage.", "NS251");
+            throw script.Error("Layout", "StartPage",
+                new("Diagnostic.StartPage", "The first interactive page must be unconditional and match StartPage."), "NS251");
         }
 
         var reached = new HashSet<PlanItem> { sequence[0] };
@@ -37,11 +38,12 @@ internal sealed class LayoutFlowValidator(ScriptDocument script, InstallPlan pla
             var page = sequence[index];
             if (page.Get("Next") is { Length: > 0 } nextId && !sequence.Skip(index + 1).Any(candidate => Same(candidate.Id, nextId)))
             {
-                throw script.Error("Pages." + page.Id, "Next", "A forward page is required.", "NS253");
+                throw script.Error("Pages." + page.Id, "Next", new("Diagnostic.NextForward", "A forward page is required."), "NS253");
             }
             if (!reached.Contains(page))
             {
-                throw script.Error("Pages." + page.Id, "Order", "The page is not reachable.", "NS252");
+                throw script.Error("Pages." + page.Id, "Order",
+                    new("Diagnostic.PageUnreachable", "The page is not reachable."), "NS252");
             }
             var ready = Visible(page, "Ready").ToList();
             var actions = Visible(page, "Ready", includeConditional: true).Where(control => control.Get("Type") == "Button");
@@ -58,7 +60,8 @@ internal sealed class LayoutFlowValidator(ScriptDocument script, InstallPlan pla
                 {
                     if (sequence.Skip(index + 1).Any(later => later.Get("Type") == "License"))
                     {
-                        throw script.Error("Controls." + button.Id, "Action", "Installation cannot bypass a license.");
+                        throw script.Error("Controls." + button.Id, "Action",
+                            new("Diagnostic.LicenseRequired", "Installation cannot bypass a license."));
                     }
                     hasContinuation |= guaranteed;
                     CheckInstallation(progress ?? page, finish ?? page);
@@ -70,7 +73,8 @@ internal sealed class LayoutFlowValidator(ScriptDocument script, InstallPlan pla
                     if (target <= index || target >= sequence.Count ||
                         sequence.Skip(index + 1).Take(target - index - 1).Any(item => item.Get("Type") == "License"))
                     {
-                        throw script.Error("Controls." + button.Id, "Action", "Expected a forward destination without bypassing a license.", "NS253");
+                        throw script.Error("Controls." + button.Id, "Action",
+                            new("Diagnostic.NextLicense", "Expected a forward destination without bypassing a license."), "NS253");
                     }
                     for (var position = target; position < sequence.Count; position++)
                     {
@@ -86,7 +90,8 @@ internal sealed class LayoutFlowValidator(ScriptDocument script, InstallPlan pla
             }
             if (!hasContinuation)
             {
-                throw script.Error("Pages." + page.Id, "Next", "Provide a visible Next, GoTo or Install button with a reachable destination.", "NS254");
+                throw script.Error("Pages." + page.Id, "Next",
+                    new("Diagnostic.Continuation", "Provide a visible Next, GoTo or Install button with a reachable destination."), "NS254");
             }
         }
     }
@@ -96,7 +101,8 @@ internal sealed class LayoutFlowValidator(ScriptDocument script, InstallPlan pla
         var matches = pages.Where(page => page.Get("Type") == kind).ToArray();
         if (matches.Length > 1 || matches.FirstOrDefault()?.Get("Condition") is { Length: > 0 })
         {
-            throw script.Error("Pages." + matches[^1].Id, "Type", $"Expected at most one unconditional {kind} page.");
+            throw script.Error("Pages." + matches[^1].Id, "Type",
+                new("Diagnostic.StatePageCount", "Expected at most one unconditional {0} page.", kind));
         }
         return matches.FirstOrDefault();
     }
@@ -115,7 +121,8 @@ internal sealed class LayoutFlowValidator(ScriptDocument script, InstallPlan pla
     {
         if (!visible.Any(control => control.Get("Type") == type))
         {
-            throw script.Error("Pages." + page.Id, "Type", $"Missing visible {type}.", "NS255");
+            throw script.Error("Pages." + page.Id, "Type",
+                new("Diagnostic.MissingVisibleControl", "Missing visible {0}.", type), "NS255");
         }
     }
 
@@ -123,7 +130,8 @@ internal sealed class LayoutFlowValidator(ScriptDocument script, InstallPlan pla
     {
         if (!visible.Any(control => control.Get("Action") == action))
         {
-            throw script.Error("Pages." + page.Id, "Type", $"{state} requires a visible {action} button.", "NS256");
+            throw script.Error("Pages." + page.Id, "Type",
+                new("Diagnostic.StateAction", "{0} requires a visible {1} button.", state, action), "NS256");
         }
     }
 

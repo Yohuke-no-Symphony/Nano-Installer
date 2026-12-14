@@ -3,7 +3,7 @@
              x:Class="NanoInstaller.Studio.EditorPane" x:DataType="s:StudioViewModel">
   <Grid RowDefinitions="Auto,*" Background="{DynamicResource StudioSurface}">
     <Border BorderBrush="{DynamicResource StudioBorder}" BorderThickness="0,0,0,1" Padding="8,5">
-      <Grid ColumnDefinitions="Auto,*,Auto">
+      <Grid ColumnDefinitions="Auto,*" ColumnSpacing="6">
         <ListBox Name="Modes" SelectedIndex="{Binding Mode,Mode=TwoWay}" Background="{DynamicResource StudioBackground}"
                  Padding="3" BorderThickness="0" CornerRadius="7" VerticalAlignment="Center">
           <ListBox.Styles>
@@ -26,21 +26,22 @@
           <ListBoxItem Content="{Binding Labels.Design}"/>
           <ListBoxItem Content="{Binding Labels.Source}"/>
         </ListBox>
-        <StackPanel Grid.Column="2" Spacing="6" Orientation="Horizontal" VerticalAlignment="Center">
+        <WrapPanel Grid.Column="1" ItemSpacing="6" LineSpacing="4" HorizontalAlignment="Right" VerticalAlignment="Center">
+          <s:SnapTools IsVisible="{Binding IsDesigner}" VerticalAlignment="Center"/>
           <ComboBox Name="DesignState" IsVisible="{Binding ShowStates}" SelectedIndex="{Binding DesignState,Mode=TwoWay}"
-                    ItemsSource="{Binding StateNames}" MinWidth="72" MaxWidth="125"
+                    ItemsSource="{Binding StateNames}" MinWidth="72" MaxWidth="125" VerticalAlignment="Center"
                     ToolTip.Tip="{Binding Designer.StateLabel}" AutomationProperties.Name="{Binding Designer.StateLabel}"/>
           <ComboBox Name="PreviewMode" IsVisible="{Binding IsDesigner}" SelectedIndex="{Binding PreviewMode,Mode=TwoWay}"
-                    ItemsSource="{Binding PreviewThemes}" MinWidth="100" MaxWidth="190"
+                    ItemsSource="{Binding PreviewThemes}" MinWidth="100" MaxWidth="190" VerticalAlignment="Center"
                     ToolTip.Tip="{Binding Labels.PreviewTheme}" AutomationProperties.Name="{Binding Labels.PreviewTheme}"/>
-          <CheckBox Content="{Binding Labels.Split}" IsVisible="{Binding IsDesigner}" IsChecked="{Binding Split,Mode=TwoWay}"/>
+          <CheckBox Content="{Binding Labels.Split}" VerticalAlignment="Center" IsVisible="{Binding IsDesigner}" IsChecked="{Binding Split,Mode=TwoWay}"/>
           <Button Classes="tool" Content="{Binding Labels.Format}" Command="{Binding FormatCommand}"
                   IsVisible="{Binding ShowSource}" IsEnabled="{Binding CanEdit}"/>
           <Button Classes="tool" Command="{Binding LocateCommand}" IsVisible="{Binding !IsSource}"
                   AutomationProperties.Name="{Binding Labels.Locate}" ToolTip.Tip="{Binding Labels.Locate}">
             <icons:MaterialIcon Kind="CodeTags" Width="19" Height="19"/>
           </Button>
-        </StackPanel>
+        </WrapPanel>
       </Grid>
     </Border>
     <Grid Grid.Row="1" RowDefinitions="Auto,*" RowSpacing="12" Margin="24,19,18,0" IsVisible="{Binding IsConfig}">

@@ -40,13 +40,7 @@ internal static class ProjectOutline
             {
                 continue;
             }
-            var title = group switch
-            {
-                "Window" => labels.Pick("Window", "窗口", "ウィンドウ"),
-                "Layout" => labels.Pick("Shared layout", "共享布局", "共有レイアウト"),
-                "Styles" => labels.Pick("Styles", "样式", "スタイル"),
-                _ => labels.Title(group)
-            };
+            var title = labels.Title(group);
             if (group == "Controls" && useLayout && seen.Count == controls.Length)
             {
                 continue;
@@ -135,6 +129,7 @@ internal static class ProjectOutline
 
     internal static string[] Choices(ScriptDocument script, string group, string key) => (group, key) switch
     {
+        ("Variables", _) => [],
         ("Pages", "Type") when UsesLayout(script) => [.. LayoutVocabulary.Pages],
         ("Pages", "Type") => Pages,
         ("Controls", "Type") when UsesLayout(script) => [.. LayoutVocabulary.Controls],

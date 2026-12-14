@@ -11,26 +11,41 @@ public static class PackageBuilder
     public static string Build(BuildInput input, string outputDirectory, string? templateDirectory = null,
         IProgress<string>? progress = null, CancellationToken cancellationToken = default)
     {
+        return BuildCore(input, outputDirectory, templateDirectory,
+            progress is null ? null : message => progress.Report(message.English), cancellationToken);
+    }
+
+    /// <summary>Builds and verifies an installer, reporting localizable progress events to a graphical host.</summary>
+    public static string BuildWithDiagnostics(BuildInput input, string outputDirectory, string? templateDirectory = null,
+        IProgress<DiagnosticMessage>? progress = null, CancellationToken cancellationToken = default)
+    {
+        return BuildCore(input, outputDirectory, templateDirectory, progress is null ? null : progress.Report, cancellationToken);
+    }
+
+    private static string BuildCore(BuildInput input, string outputDirectory, string? templateDirectory,
+        Action<DiagnosticMessage>? report, CancellationToken cancellationToken)
+    {
         var plan = input.Plan;
         var fileName = WindowsPath.Relative(plan.Output["FileName"]);
         if (fileName.Contains('/') || !fileName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
         {
-            throw new InvalidDataException("Expected a setup filename.");
+            throw DiagnosticMessage.InvalidData("Diagnostic.SetupFilename", "Expected a setup filename.");
         }
         var level = int.Parse(plan.Output.GetValueOrDefault("CompressionLevel", "5"), CultureInfo.InvariantCulture);
         if (level is < 0 or > 9)
         {
-            throw new InvalidDataException("Expected compression level 0–9.");
+            throw DiagnosticMessage.InvalidData("Diagnostic.CompressionLevel", "Expected compression level 0–9.");
         }
         cancellationToken.ThrowIfCancellationRequested();
         templateDirectory ??= TemplateCatalog.DefaultDirectory;
-        progress?.Report("Checking Windows template");
+        report?.Invoke(new("Build.CheckTemplate", "Checking Windows template"));
         TemplateCatalog.Validate(templateDirectory);
         var output = Path.GetFullPath(outputDirectory);
         var final = Path.Combine(output, fileName);
         if (File.Exists(final) || File.Exists(final + ".sig.json"))
         {
-            throw new IOException($"Destination already exists: {final}");
+            throw new DiagnosticMessage("Diagnostic.DestinationExists", "Destination already exists: {0}", final)
+                .CreateException(text => new IOException(text));
         }
         var thumb = Setting("Thumbprint", "NANO_SIGN_THUMBPRINT");
         var timestamp = Setting("TimestampUrl", "NANO_TIMESTAMP_URL");
@@ -38,17 +53,20 @@ public static class PackageBuilder
         var keyPath = Environment.GetEnvironmentVariable(keyName.Length > 0 ? keyName : "NANO_SIGN_KEY");
         if (keyName.Length > 0 && string.IsNullOrWhiteSpace(keyPath))
         {
-            throw new InvalidDataException($"Missing signing environment variable {keyName}.");
+            throw DiagnosticMessage.InvalidData(
+                "Diagnostic.MissingSigningVariable", "Missing signing environment variable {0}.", keyName);
         }
         if (thumb.Length == 0 != (timestamp.Length == 0))
         {
-            throw new InvalidDataException("Signing requires both a certificate thumbprint and a timestamp URL.");
+            throw DiagnosticMessage.InvalidData(
+                "Diagnostic.SigningOptions", "Signing requires both a certificate thumbprint and a timestamp URL.");
         }
         if (keyPath != null && (string.IsNullOrWhiteSpace(plan.Get("Tag")) ||
             input.Files.Concat(input.Resources).Any(f => string.Equals(Path.GetFullPath(f.SourcePath),
                 Path.GetFullPath(keyPath), StringComparison.OrdinalIgnoreCase))))
         {
-            throw new InvalidDataException("Provide a release tag and keep the signing key outside all packaged directories.");
+            throw DiagnosticMessage.InvalidData(
+                "Diagnostic.SigningKeyLocation", "Provide a release tag and keep the signing key outside all packaged directories.");
         }
         using var key = keyPath == null ? null : ArtifactSigner.LoadKey(keyPath);
         Directory.CreateDirectory(output);
@@ -57,7 +75,7 @@ public static class PackageBuilder
         {
             var setup = Copy("Bootstrap.exe", fileName);
             var uninstaller = Copy("Uninstall.exe", "Uninstall.exe");
-            progress?.Report("Writing product resources");
+            report?.Invoke(new("Build.WriteResources", "Writing product resources"));
             WindowsBranding.Apply(setup, plan, input.IconPath, plan.Get("Name") + " Setup");
             WindowsBranding.Apply(uninstaller, plan, input.IconPath, plan.Get("Name") + " Uninstall");
             var runtime = TemplateCatalog.Sources(Path.Combine(templateDirectory, "runtime")).ToList();
@@ -74,11 +92,11 @@ public static class PackageBuilder
             {
                 if (!resource.TargetPath.StartsWith("branding/", StringComparison.Ordinal))
                 {
-                    throw new InvalidDataException("Brand assets must be under branding/.");
+                    throw DiagnosticMessage.InvalidData("Diagnostic.BrandingPath", "Brand assets must be under branding/.");
                 }
                 runtime.Add(resource);
             }
-            progress?.Report("Compressing wizard and application");
+            report?.Invoke(new("Build.Compress", "Compressing wizard and application"));
             using (var stream = new FileStream(setup, FileMode.Append, FileAccess.Write, FileShare.None))
             {
                 var instructions = plan with { Signing = new(), Files = [] };
@@ -95,10 +113,10 @@ public static class PackageBuilder
                 ArtifactSigner.Write(setup + ".sig.json", signature);
                 if (!ArtifactSigner.Verify(setup, signature, key))
                 {
-                    throw new InvalidDataException("Signature verification failed.");
+                    throw DiagnosticMessage.InvalidData("Diagnostic.SignatureVerification", "Signature verification failed.");
                 }
             }
-            progress?.Report("Verifying package");
+            report?.Invoke(new("Build.Verify", "Verifying package"));
             using (var package = PackageReader.Open(setup))
             {
                 package.Verify(cancellationToken);

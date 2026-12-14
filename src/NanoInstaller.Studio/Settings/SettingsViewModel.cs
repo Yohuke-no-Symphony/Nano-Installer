@@ -5,6 +5,9 @@ namespace NanoInstaller.Studio;
 
 internal sealed partial class SettingsViewModel : ObservableObject
 {
+    private readonly StudioPreferences original;
+    private readonly string[] languageIds;
+
     [ObservableProperty]
     private int languageIndex;
 
@@ -28,8 +31,10 @@ internal sealed partial class SettingsViewModel : ObservableObject
 
     internal SettingsViewModel(StudioLabels labels, StudioPreferences settings)
     {
+        original = settings;
         Labels = labels;
-        languageIndex = Array.IndexOf(StudioPreferences.Languages, settings.Language);
+        languageIds = ["System", .. labels.Catalog.Languages.Select(info => info.LanguageID)];
+        languageIndex = Array.IndexOf(languageIds, settings.Language);
         themeIndex = Array.IndexOf(StudioPreferences.Themes, settings.Theme);
         directory = settings.ProjectsDirectory;
         zoom = settings.Zoom;
@@ -39,7 +44,7 @@ internal sealed partial class SettingsViewModel : ObservableObject
     internal Func<Task<string?>>? PickDirectory { get; set; }
     internal event Action<StudioPreferences>? Accepted;
     public StudioLabels Labels { get; }
-    public string[] LanguageNames => [Labels.System, "简体中文", "English", "日本語"];
+    public string[] LanguageNames => [Labels.System, .. Labels.Catalog.Languages.Select(info => info.LanguageName)];
     public string[] Themes => [Labels.System, Labels.Light, Labels.Dark];
 
     [RelayCommand]
@@ -55,7 +60,7 @@ internal sealed partial class SettingsViewModel : ObservableObject
         }
         catch (Exception failure) when (failure is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            Error = failure.Message;
+            Error = Labels.Describe(failure);
         }
     }
 
@@ -72,7 +77,13 @@ internal sealed partial class SettingsViewModel : ObservableObject
         {
             return;
         }
-        Accepted?.Invoke(new(StudioPreferences.Languages[LanguageIndex], StudioPreferences.Themes[ThemeIndex],
-            path, Zoom, Split));
+        Accepted?.Invoke(original with
+        {
+            Language = languageIds[LanguageIndex],
+            Theme = StudioPreferences.Themes[ThemeIndex],
+            ProjectsDirectory = path,
+            Zoom = Zoom,
+            Split = Split
+        });
     }
 }

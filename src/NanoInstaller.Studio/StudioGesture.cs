@@ -8,9 +8,12 @@ namespace NanoInstaller.Studio;
 
 internal sealed class StudioGesture(Control owner, StudioViewModel model, Window root, IPointer pointer, Point start)
 {
-    internal Action<Point>? Moved { get; init; }
-    internal Action<Point, bool>? Released { get; init; }
+    internal Action<Point, KeyModifiers>? Moved { get; init; }
+    internal Action<Point, bool, KeyModifiers>? Released { get; init; }
     internal Action? Reset { get; init; }
+    private Point lastPoint;
+    private bool leftAlt;
+    private bool rightAlt;
     private bool dragging;
     private bool active;
 
@@ -22,6 +25,7 @@ internal sealed class StudioGesture(Control owner, StudioViewModel model, Window
         owner.DataContextChanged += OnCancelled;
         root.Deactivated += OnCancelled;
         root.AddHandler(InputElement.KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel, true);
+        root.AddHandler(InputElement.KeyUpEvent, OnKeyUp, RoutingStrategies.Tunnel, true);
         root.AddHandler(InputElement.PointerMovedEvent, OnMoved, RoutingStrategies.Tunnel, true);
         root.AddHandler(InputElement.PointerReleasedEvent, OnReleased, RoutingStrategies.Tunnel, true);
         model.PropertyChanged += OnDocumentChange;
@@ -55,8 +59,35 @@ internal sealed class StudioGesture(Control owner, StudioViewModel model, Window
         {
             e.Handled = true;
             Cancel();
+            return;
+        }
+        UpdateModifier(e, true);
+    }
+
+    private void OnKeyUp(object? sender, KeyEventArgs e) => UpdateModifier(e, false);
+
+    private void UpdateModifier(KeyEventArgs e, bool pressed)
+    {
+        if (e.Key == Key.LeftAlt || e.PhysicalKey == PhysicalKey.AltLeft)
+        {
+            leftAlt = pressed;
+        }
+        else if (e.Key == Key.RightAlt || e.PhysicalKey == PhysicalKey.AltRight)
+        {
+            rightAlt = pressed;
+        }
+        else
+        {
+            return;
+        }
+        e.Handled = true;
+        if (dragging)
+        {
+            Moved?.Invoke(lastPoint, Modifiers(e.KeyModifiers & ~KeyModifiers.Alt));
         }
     }
+
+    private KeyModifiers Modifiers(KeyModifiers modifiers) => leftAlt || rightAlt ? modifiers | KeyModifiers.Alt : modifiers;
 
     private void OnMoved(object? sender, PointerEventArgs e)
     {
@@ -70,11 +101,11 @@ internal sealed class StudioGesture(Control owner, StudioViewModel model, Window
             Cancel();
             return;
         }
-        var point = e.GetPosition(root);
-        dragging |= ((Vector)(point - start)).Length >= 6;
+        lastPoint = e.GetPosition(root);
+        dragging |= ((Vector)(lastPoint - start)).Length >= 6;
         if (dragging)
         {
-            Moved?.Invoke(point);
+            Moved?.Invoke(lastPoint, Modifiers(e.KeyModifiers));
         }
     }
 
@@ -88,7 +119,7 @@ internal sealed class StudioGesture(Control owner, StudioViewModel model, Window
         var point = e.GetPosition(root);
         dragging |= ((Vector)(point - start)).Length >= 6;
         Cancel();
-        Released?.Invoke(point, dragging);
+        Released?.Invoke(point, dragging, Modifiers(e.KeyModifiers));
     }
 
     internal void Cancel()
@@ -103,6 +134,7 @@ internal sealed class StudioGesture(Control owner, StudioViewModel model, Window
         owner.DataContextChanged -= OnCancelled;
         root.Deactivated -= OnCancelled;
         root.RemoveHandler(InputElement.KeyDownEvent, OnKeyDown);
+        root.RemoveHandler(InputElement.KeyUpEvent, OnKeyUp);
         root.RemoveHandler(InputElement.PointerMovedEvent, OnMoved);
         root.RemoveHandler(InputElement.PointerReleasedEvent, OnReleased);
         model.PropertyChanged -= OnDocumentChange;

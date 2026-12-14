@@ -36,7 +36,7 @@ public sealed class ConditionEvaluator
         evaluator.SkipSpace();
         if (evaluator.index != expression.Length)
         {
-            throw evaluator.Error("Unexpected token");
+            throw Error(new("Diagnostic.ConditionToken", "Unexpected token at column {0}.", evaluator.index + 1));
         }
         return result;
     }
@@ -65,7 +65,7 @@ public sealed class ConditionEvaluator
     {
         if (depth > MAX_DEPTH)
         {
-            throw Error("Condition nesting exceeds 64 levels");
+            throw Error(new("Diagnostic.ConditionDepth", "Condition nesting exceeds 64 levels at column {0}.", index + 1));
         }
         if (Consume("!"))
         {
@@ -76,7 +76,7 @@ public sealed class ConditionEvaluator
             var value = ReadOr(depth + 1);
             if (!Consume(")"))
             {
-                throw Error("Expected ')'");
+                throw Error(new("Diagnostic.ConditionParenthesis", "Expected ')' at column {0}.", index + 1));
             }
             return value;
         }
@@ -105,7 +105,8 @@ public sealed class ConditionEvaluator
         {
             return Integer(left) < Integer(ReadValue());
         }
-        return bool.TryParse(left, out var result) ? result : throw Error("Expected a boolean value or comparison");
+        return bool.TryParse(left, out var result) ? result : throw Error(
+            new("Diagnostic.ConditionBoolean", "Expected a boolean value or comparison at column {0}.", index + 1));
     }
 
     private string ReadValue()
@@ -128,7 +129,7 @@ public sealed class ConditionEvaluator
                 }
                 value.Append(character);
             }
-            throw Error("Unterminated string");
+            throw Error(new("Diagnostic.ConditionString", "Unterminated string at column {0}.", index + 1));
         }
         var start = index;
         while (index < expression.Length &&
@@ -138,7 +139,7 @@ public sealed class ConditionEvaluator
         }
         if (index == start)
         {
-            throw Error("Expected variable or literal");
+            throw Error(new("Diagnostic.ConditionOperand", "Expected variable or literal at column {0}.", index + 1));
         }
         var name = expression[start..index];
         if (bool.TryParse(name, out _) || long.TryParse(name, NumberStyles.Integer, CultureInfo.InvariantCulture, out _))
@@ -157,13 +158,14 @@ public sealed class ConditionEvaluator
                 return pair.Value;
             }
         }
-        throw Error($"Unknown variable '{name}'");
+        throw Error(new("Diagnostic.ConditionVariable", "Unknown variable '{0}' at column {1}.", name, index + 1));
     }
 
     private long Integer(string value)
     {
         return long.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number)
-            ? number : throw Error("Ordering requires integer operands");
+            ? number : throw Error(
+                new("Diagnostic.ConditionInteger", "Ordering requires integer operands at column {0}.", index + 1));
     }
 
     private bool Consume(string token)
@@ -185,8 +187,6 @@ public sealed class ConditionEvaluator
         }
     }
 
-    private FormatException Error(string message)
-    {
-        return new($"{message} at column {index + 1}.");
-    }
+    private static FormatException Error(DiagnosticMessage message) =>
+        message.CreateException(text => new FormatException(text));
 }

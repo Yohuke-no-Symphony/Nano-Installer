@@ -3,60 +3,169 @@
              xmlns:icons="using:Material.Icons.Avalonia" x:Class="NanoInstaller.Studio.StudioTitleBar"
              x:DataType="s:StudioViewModel" Height="42" Background="{DynamicResource StudioSurface}"
              chrome:WindowDecorationProperties.ElementRole="User">
+  <UserControl.Styles>
+    <Style Selector="Menu icons|MaterialIcon">
+      <Setter Property="Width" Value="16"/>
+      <Setter Property="Height" Value="16"/>
+      <Setter Property="VerticalAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Menu > MenuItem">
+      <Setter Property="Padding" Value="8,5"/>
+    </Style>
+  </UserControl.Styles>
   <Border BorderBrush="{DynamicResource StudioBorder}" BorderThickness="0,0,0,1" Padding="10,0"
           Background="Transparent" chrome:WindowDecorationProperties.ElementRole="TitleBar">
     <s:StudioTitleLayout>
-      <StackPanel Orientation="Horizontal" Spacing="8">
-        <Image Width="26" Height="26" Source="/Assets/NanoInstaller.png" IsHitTestVisible="False"/>
-        <Menu Name="MainMenu" Background="Transparent" VerticalAlignment="Center"
-              chrome:WindowDecorationProperties.ElementRole="User">
-          <MenuItem Header="{Binding Labels.FileMenu}" IsEnabled="{Binding Idle}">
-            <MenuItem Header="{Binding Labels.NewProject}" Command="{Binding NewCommand}" Name="NewProject"/>
-            <MenuItem Header="{Binding Labels.OpenProject}" Command="{Binding OpenCommand}" Name="OpenProject"/>
-            <Separator/>
-            <MenuItem Header="{Binding Labels.Save}" Command="{Binding SaveCommand}" Name="SaveProject" IsEnabled="{Binding HasProject}"/>
-            <MenuItem Header="{Binding Labels.SaveAs}" Command="{Binding SaveAsCommand}" Name="SaveProjectAs" IsEnabled="{Binding HasProject}"/>
-            <MenuItem Header="{Binding Labels.SaveTemplate}" Command="{Binding SaveTemplateCommand}" IsVisible="{Binding UsesLayout}" IsEnabled="{Binding CanEdit}"/>
-            <MenuItem Header="{Binding Labels.CloseProject}" Command="{Binding CloseProjectCommand}" Name="CloseProject" IsEnabled="{Binding HasProject}"/>
-            <Separator/>
-            <MenuItem Header="{Binding Labels.Settings}" Command="{Binding SettingsCommand}" Name="ShowSettings"/>
-            <MenuItem Header="{Binding Labels.Quit}" Command="{Binding QuitCommand}" />
+      <Menu Name="MainMenu" Background="Transparent" VerticalAlignment="Center"
+            chrome:WindowDecorationProperties.ElementRole="User">
+        <MenuItem AutomationProperties.Name="{Binding Labels.FileMenu}" IsEnabled="{Binding Idle}">
+          <MenuItem.Header>
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <icons:MaterialIcon Kind="FileOutline"/>
+              <TextBlock Text="{Binding Labels.FileMenu}" VerticalAlignment="Center"/>
+            </StackPanel>
+          </MenuItem.Header>
+          <MenuItem Header="{Binding Labels.NewProject}" Command="{Binding NewCommand}" Name="NewProject">
+            <MenuItem.Icon><icons:MaterialIcon Kind="FilePlusOutline"/></MenuItem.Icon>
           </MenuItem>
-          <MenuItem Header="{Binding Labels.EditMenu}" IsEnabled="{Binding CanUseProject}">
-            <MenuItem Header="{Binding Labels.Undo}" Command="{Binding UndoCommand}" Name="UndoEdit" IsEnabled="{Binding CanUndo}"/>
-            <MenuItem Header="{Binding Labels.Redo}" Command="{Binding RedoCommand}" Name="RedoEdit" IsEnabled="{Binding CanRedo}"/>
-            <Separator/>
-            <MenuItem Header="{Binding Labels.ConvertLayout}" Command="{Binding ConvertLayoutCommand}" IsVisible="{Binding !UsesLayout}" IsEnabled="{Binding CanEdit}"/>
-            <MenuItem Header="{Binding Labels.Format}" Command="{Binding FormatCommand}" IsEnabled="{Binding CanEdit}"/>
+          <MenuItem Header="{Binding Labels.OpenProject}" Command="{Binding OpenCommand}" Name="OpenProject">
+            <MenuItem.Icon><icons:MaterialIcon Kind="FolderOpenOutline"/></MenuItem.Icon>
           </MenuItem>
-          <MenuItem Header="{Binding Labels.ViewMenu}">
-            <MenuItem Header="{Binding Labels.Project}" Command="{Binding SetModeCommand}" CommandParameter="Config" IsEnabled="{Binding HasProject}"/>
-            <MenuItem Header="{Binding Labels.Design}" Command="{Binding SetModeCommand}" CommandParameter="Designer" IsEnabled="{Binding HasProject}"/>
-            <MenuItem Header="{Binding Labels.Source}" Command="{Binding SetModeCommand}" CommandParameter="Source" IsEnabled="{Binding HasProject}"/>
-            <Separator/>
-            <MenuItem Header="{Binding Labels.StudioTheme}">
-              <MenuItem Header="{Binding Labels.System}" Command="{Binding ChooseThemeCommand}" CommandParameter="System" ToggleType="Radio" IsChecked="{Binding SystemTheme,Mode=OneWay}"/>
-              <MenuItem Header="{Binding Labels.Light}" Command="{Binding ChooseThemeCommand}" CommandParameter="Light" ToggleType="Radio" IsChecked="{Binding LightTheme,Mode=OneWay}"/>
-              <MenuItem Header="{Binding Labels.Dark}" Command="{Binding ChooseThemeCommand}" CommandParameter="Dark" ToggleType="Radio" IsChecked="{Binding DarkTheme,Mode=OneWay}"/>
+          <Separator/>
+          <MenuItem Header="{Binding Labels.Save}" Command="{Binding SaveCommand}" Name="SaveProject" IsEnabled="{Binding HasProject}">
+            <MenuItem.Icon><icons:MaterialIcon Kind="ContentSaveOutline"/></MenuItem.Icon>
+          </MenuItem>
+          <MenuItem Header="{Binding Labels.SaveAs}" Command="{Binding SaveAsCommand}" Name="SaveProjectAs" IsEnabled="{Binding HasProject}">
+            <MenuItem.Icon><icons:MaterialIcon Kind="ContentSaveEditOutline"/></MenuItem.Icon>
+          </MenuItem>
+          <MenuItem Header="{Binding Labels.SaveTemplate}" Command="{Binding SaveTemplateCommand}" IsVisible="{Binding UsesLayout}" IsEnabled="{Binding CanEdit}">
+            <MenuItem.Icon><icons:MaterialIcon Kind="ContentSaveCogOutline"/></MenuItem.Icon>
+          </MenuItem>
+          <MenuItem Header="{Binding Labels.CloseProject}" Command="{Binding CloseProjectCommand}" Name="CloseProject" IsEnabled="{Binding HasProject}">
+            <MenuItem.Icon><icons:MaterialIcon Kind="FolderRemoveOutline"/></MenuItem.Icon>
+          </MenuItem>
+          <Separator/>
+          <MenuItem Header="{Binding Labels.Settings}" Command="{Binding SettingsCommand}" Name="ShowSettings">
+            <MenuItem.Icon><icons:MaterialIcon Kind="CogOutline"/></MenuItem.Icon>
+          </MenuItem>
+          <MenuItem Header="{Binding Labels.Quit}" Command="{Binding QuitCommand}">
+            <MenuItem.Icon><icons:MaterialIcon Kind="ExitToApp"/></MenuItem.Icon>
+          </MenuItem>
+        </MenuItem>
+        <MenuItem AutomationProperties.Name="{Binding Labels.EditMenu}" IsEnabled="{Binding CanUseProject}">
+          <MenuItem.Header>
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <icons:MaterialIcon Kind="PencilOutline"/>
+              <TextBlock Text="{Binding Labels.EditMenu}" VerticalAlignment="Center"/>
+            </StackPanel>
+          </MenuItem.Header>
+          <MenuItem Header="{Binding Labels.Undo}" Command="{Binding UndoCommand}" Name="UndoEdit" IsEnabled="{Binding CanUndo}">
+            <MenuItem.Icon><icons:MaterialIcon Kind="Undo"/></MenuItem.Icon>
+          </MenuItem>
+          <MenuItem Header="{Binding Labels.Redo}" Command="{Binding RedoCommand}" Name="RedoEdit" IsEnabled="{Binding CanRedo}">
+            <MenuItem.Icon><icons:MaterialIcon Kind="Redo"/></MenuItem.Icon>
+          </MenuItem>
+          <Separator/>
+          <MenuItem Header="{Binding Labels.ConvertLayout}" Command="{Binding ConvertLayoutCommand}" IsVisible="{Binding !UsesLayout}" IsEnabled="{Binding CanEdit}">
+            <MenuItem.Icon><icons:MaterialIcon Kind="ViewGridPlusOutline"/></MenuItem.Icon>
+          </MenuItem>
+          <MenuItem Header="{Binding Labels.Format}" Command="{Binding FormatCommand}" IsEnabled="{Binding CanEdit}">
+            <MenuItem.Icon><icons:MaterialIcon Kind="FormatAlignLeft"/></MenuItem.Icon>
+          </MenuItem>
+        </MenuItem>
+        <MenuItem AutomationProperties.Name="{Binding Labels.ViewMenu}">
+          <MenuItem.Header>
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <icons:MaterialIcon Kind="ViewDashboardOutline"/>
+              <TextBlock Text="{Binding Labels.ViewMenu}" VerticalAlignment="Center"/>
+            </StackPanel>
+          </MenuItem.Header>
+          <MenuItem Header="{Binding Labels.Project}" Command="{Binding SetModeCommand}" CommandParameter="Config" IsEnabled="{Binding HasProject}">
+            <MenuItem.Icon><icons:MaterialIcon Kind="Tune"/></MenuItem.Icon>
+          </MenuItem>
+          <MenuItem Header="{Binding Labels.Design}" Command="{Binding SetModeCommand}" CommandParameter="Designer" IsEnabled="{Binding HasProject}">
+            <MenuItem.Icon><icons:MaterialIcon Kind="PencilRuler"/></MenuItem.Icon>
+          </MenuItem>
+          <MenuItem Header="{Binding Labels.Source}" Command="{Binding SetModeCommand}" CommandParameter="Source" IsEnabled="{Binding HasProject}">
+            <MenuItem.Icon><icons:MaterialIcon Kind="CodeTags"/></MenuItem.Icon>
+          </MenuItem>
+          <Separator/>
+          <MenuItem Header="{Binding Labels.StudioTheme}">
+            <MenuItem.Icon><icons:MaterialIcon Kind="PaletteOutline"/></MenuItem.Icon>
+            <MenuItem AutomationProperties.Name="{Binding Labels.System}" Command="{Binding ChooseThemeCommand}" CommandParameter="System" ToggleType="Radio" IsChecked="{Binding SystemTheme,Mode=OneWay}">
+              <MenuItem.Header>
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <icons:MaterialIcon Kind="ThemeLightDark"/>
+                  <TextBlock Text="{Binding Labels.System}" VerticalAlignment="Center"/>
+                </StackPanel>
+              </MenuItem.Header>
+            </MenuItem>
+            <MenuItem AutomationProperties.Name="{Binding Labels.Light}" Command="{Binding ChooseThemeCommand}" CommandParameter="Light" ToggleType="Radio" IsChecked="{Binding LightTheme,Mode=OneWay}">
+              <MenuItem.Header>
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <icons:MaterialIcon Kind="WhiteBalanceSunny"/>
+                  <TextBlock Text="{Binding Labels.Light}" VerticalAlignment="Center"/>
+                </StackPanel>
+              </MenuItem.Header>
+            </MenuItem>
+            <MenuItem AutomationProperties.Name="{Binding Labels.Dark}" Command="{Binding ChooseThemeCommand}" CommandParameter="Dark" ToggleType="Radio" IsChecked="{Binding DarkTheme,Mode=OneWay}">
+              <MenuItem.Header>
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                  <icons:MaterialIcon Kind="WeatherNight"/>
+                  <TextBlock Text="{Binding Labels.Dark}" VerticalAlignment="Center"/>
+                </StackPanel>
+              </MenuItem.Header>
             </MenuItem>
           </MenuItem>
-          <MenuItem Header="{Binding Labels.WindowMenu}" IsEnabled="{Binding HasProject}">
-            <MenuItem Header="{Binding Labels.Structure}" Command="{Binding OpenPanelCommand}" CommandParameter="Project"/>
-            <MenuItem Header="{Binding Labels.Toolbox}" Command="{Binding OpenPanelCommand}" CommandParameter="Toolbox"/>
-            <MenuItem Header="{Binding Labels.Editor}" Command="{Binding OpenPanelCommand}" CommandParameter="Editor"/>
-            <MenuItem Header="{Binding Labels.Inspector}" Command="{Binding OpenPanelCommand}" CommandParameter="Inspector"/>
-            <MenuItem Header="{Binding Labels.Output}" Command="{Binding OpenPanelCommand}" CommandParameter="Output"/>
-            <Separator/>
-            <MenuItem Header="{Binding Labels.ResetLayout}" Command="{Binding ResetLayoutCommand}" />
+        </MenuItem>
+        <MenuItem AutomationProperties.Name="{Binding Labels.WindowMenu}" IsEnabled="{Binding HasProject}">
+          <MenuItem.Header>
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <icons:MaterialIcon Kind="WindowRestore"/>
+              <TextBlock Text="{Binding Labels.WindowMenu}" VerticalAlignment="Center"/>
+            </StackPanel>
+          </MenuItem.Header>
+          <MenuItem Header="{Binding Labels.Structure}" Command="{Binding OpenPanelCommand}" CommandParameter="Project">
+            <MenuItem.Icon><icons:MaterialIcon Kind="FileTreeOutline"/></MenuItem.Icon>
           </MenuItem>
-          <MenuItem Header="{Binding Labels.Build}" IsEnabled="{Binding HasProject}">
-            <MenuItem Header="{Binding Labels.Preview}" Command="{Binding ShowPreviewCommand}" IsEnabled="{Binding CanEdit}"/>
-            <MenuItem Header="{Binding Labels.Validate}" Command="{Binding ValidateCommand}" IsEnabled="{Binding Idle}"/>
-            <MenuItem Header="{Binding Labels.Build}" Command="{Binding BuildCommand}" Name="BuildProject" IsEnabled="{Binding Idle}"/>
-            <MenuItem Header="{Binding Labels.Cancel}" Command="{Binding CancelCommand}" IsEnabled="{Binding Busy}"/>
+          <MenuItem Header="{Binding Labels.Toolbox}" Command="{Binding OpenPanelCommand}" CommandParameter="Toolbox">
+            <MenuItem.Icon><icons:MaterialIcon Kind="ToolboxOutline"/></MenuItem.Icon>
           </MenuItem>
-        </Menu>
-      </StackPanel>
+          <MenuItem Header="{Binding Labels.Editor}" Command="{Binding OpenPanelCommand}" CommandParameter="Editor">
+            <MenuItem.Icon><icons:MaterialIcon Kind="FileEditOutline"/></MenuItem.Icon>
+          </MenuItem>
+          <MenuItem Header="{Binding Labels.Inspector}" Command="{Binding OpenPanelCommand}" CommandParameter="Inspector">
+            <MenuItem.Icon><icons:MaterialIcon Kind="ListBoxOutline"/></MenuItem.Icon>
+          </MenuItem>
+          <MenuItem Header="{Binding Labels.Output}" Command="{Binding OpenPanelCommand}" CommandParameter="Output">
+            <MenuItem.Icon><icons:MaterialIcon Kind="Console"/></MenuItem.Icon>
+          </MenuItem>
+          <Separator/>
+          <MenuItem Header="{Binding Labels.ResetLayout}" Command="{Binding ResetLayoutCommand}">
+            <MenuItem.Icon><icons:MaterialIcon Kind="Restore"/></MenuItem.Icon>
+          </MenuItem>
+        </MenuItem>
+        <MenuItem AutomationProperties.Name="{Binding Labels.Build}" IsEnabled="{Binding HasProject}">
+          <MenuItem.Header>
+            <StackPanel Orientation="Horizontal" Spacing="6">
+              <icons:MaterialIcon Kind="PackageVariantClosed"/>
+              <TextBlock Text="{Binding Labels.Build}" VerticalAlignment="Center"/>
+            </StackPanel>
+          </MenuItem.Header>
+          <MenuItem Header="{Binding Labels.Preview}" Command="{Binding ShowPreviewCommand}" IsEnabled="{Binding CanEdit}">
+            <MenuItem.Icon><icons:MaterialIcon Kind="PlayOutline"/></MenuItem.Icon>
+          </MenuItem>
+          <MenuItem Header="{Binding Labels.Validate}" Command="{Binding ValidateCommand}" IsEnabled="{Binding Idle}">
+            <MenuItem.Icon><icons:MaterialIcon Kind="CheckCircleOutline"/></MenuItem.Icon>
+          </MenuItem>
+          <MenuItem Header="{Binding Labels.Build}" Command="{Binding BuildCommand}" Name="BuildProject" IsEnabled="{Binding Idle}">
+            <MenuItem.Icon><icons:MaterialIcon Kind="PackageVariantClosed"/></MenuItem.Icon>
+          </MenuItem>
+          <MenuItem Header="{Binding Labels.Cancel}" Command="{Binding CancelCommand}" IsEnabled="{Binding Busy}">
+            <MenuItem.Icon><icons:MaterialIcon Kind="Cancel"/></MenuItem.Icon>
+          </MenuItem>
+        </MenuItem>
+      </Menu>
       <TextBlock Name="CaptionText" Text="{Binding Caption}" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center"
                  VerticalAlignment="Center" FontWeight="SemiBold" FontSize="13" Foreground="{DynamicResource StudioMuted}"
                  chrome:WindowDecorationProperties.ElementRole="TitleBar"/>

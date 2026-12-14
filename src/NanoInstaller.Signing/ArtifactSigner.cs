@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using NanoInstaller.Core;
 
 namespace NanoInstaller.Signing;
 
@@ -59,10 +60,10 @@ public static class ArtifactSigner
     {
         if (new FileInfo(path).Length > 16384)
         {
-            throw new InvalidDataException("Signature metadata is too large.");
+            throw DiagnosticMessage.InvalidData("Diagnostic.SignatureSize", "Signature metadata is too large.");
         }
         return JsonSerializer.Deserialize(File.ReadAllBytes(path), SignatureJson.Default.ArtifactSignature)
-            ?? throw new InvalidDataException("Empty signature metadata.");
+            ?? throw DiagnosticMessage.InvalidData("Diagnostic.EmptySignature", "Empty signature metadata.");
     }
 
     /// <summary>Persists a sidecar without replacing an existing release file.</summary>
@@ -77,7 +78,8 @@ public static class ArtifactSigner
     {
         if (key.ExportParameters(false).Curve.Oid.Value != ECCurve.NamedCurves.nistP256.Oid.Value)
         {
-            throw new CryptographicException("Expected a NIST P-256 key.");
+            throw new DiagnosticMessage("Diagnostic.KeyCurve", "Expected a NIST P-256 key.")
+                .CreateException(text => new CryptographicException(text));
         }
     }
 
@@ -87,7 +89,7 @@ public static class ArtifactSigner
             info.FileName, info.Size.ToString(CultureInfo.InvariantCulture), info.Sha256];
         if (fields.Any(value => string.IsNullOrWhiteSpace(value) || value.Any(char.IsControl)))
         {
-            throw new InvalidDataException("Invalid signing fields.");
+            throw DiagnosticMessage.InvalidData("Diagnostic.SigningFields", "Invalid signing fields.");
         }
         return Encoding.UTF8.GetBytes(string.Join('\n', fields) + "\n");
     }

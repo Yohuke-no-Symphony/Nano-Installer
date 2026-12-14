@@ -2,7 +2,7 @@
              xmlns:s="using:NanoInstaller.Studio" x:Class="NanoInstaller.Studio.InspectorPane" x:DataType="s:StudioViewModel">
   <Grid Background="{DynamicResource StudioSurface}">
     <Grid RowDefinitions="Auto,Auto,*" Margin="14,12,6,0" RowSpacing="8" IsVisible="{Binding ShowInspector}">
-      <TextBlock Text="{Binding Section}" Foreground="{DynamicResource StudioAccentText}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+      <TextBlock Text="{Binding SectionName}" ToolTip.Tip="{Binding Section}" Foreground="{DynamicResource StudioAccentText}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
       <s:DesignerTools Grid.Row="1" IsVisible="{Binding Designer.IsElement}"/>
       <s:FieldEditor Grid.Row="2"/>
     </Grid>

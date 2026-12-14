@@ -25,7 +25,7 @@ internal sealed partial class PlanValidator(ScriptDocument script, InstallPlan p
         {
             if (!variables.TryAdd("Task." + item.Id, "false"))
             {
-                throw script.Error("Tasks." + item.Id, null, "Reserved task identifier.");
+                throw script.Error("Tasks." + item.Id, null, new("Diagnostic.ReservedTask", "Reserved task identifier."));
             }
         }
         CheckConditions("Tasks", plan.Tasks);
@@ -64,12 +64,12 @@ internal sealed partial class PlanValidator(ScriptDocument script, InstallPlan p
             }
             catch (FormatException error)
             {
-                throw script.Error(section, "Condition", error.Message, "NS240", error);
+                throw script.WrapError(section, "Condition", "NS240", error);
             }
             var component = item.Get("Component");
             if (component.Length > 0 && !variables.ContainsKey("Component." + component))
             {
-                throw script.Error(section, "Component", $"Unknown component '{component}'.");
+                throw script.Error(section, "Component", new("Diagnostic.UnknownComponent", "Unknown component '{0}'.", component));
             }
         }
     }
@@ -82,25 +82,27 @@ internal sealed partial class PlanValidator(ScriptDocument script, InstallPlan p
         var entry = Required("Setup", plan.Setup, "EntryPoint");
         if (!ProductId().IsMatch(id))
         {
-            throw script.Error("Setup", "Id", "Use an alphanumeric ID, optionally containing dots, dashes or underscores.");
+            throw script.Error("Setup", "Id",
+                new("Diagnostic.ProductId", "Use an alphanumeric ID, optionally containing dots, dashes or underscores."));
         }
         PathValue("Setup", "Id", id, leaf: true);
         PathValue("Setup", "EntryPoint", entry);
         if (!entry.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
         {
-            throw script.Error("Setup", "EntryPoint", "Expected an .exe file in the package.");
+            throw script.Error("Setup", "EntryPoint", new("Diagnostic.ExecutableRequired", "Expected an .exe file in the package."));
         }
         var product = ProductVersion().Match(version);
         if (!product.Success || !IsVersion(product.Groups[1].Value, 3))
         {
-            throw script.Error("Setup", "Version", "Expected x.y.z or x.y.z-prerelease.");
+            throw script.Error("Setup", "Version", new("Diagnostic.ProductVersion", "Expected x.y.z or x.y.z-prerelease."));
         }
         var core = product.Groups[1].Value;
         plan.Setup.TryAdd("FileVersion", core + ".0");
         var fileVersion = plan.Get("FileVersion");
         if (!IsVersion(fileVersion, 4) || !fileVersion.StartsWith(core + ".", StringComparison.Ordinal))
         {
-            throw script.Error("Setup", "FileVersion", "Expected the product base version followed by a Windows build number (0–65534).");
+            throw script.Error("Setup", "FileVersion",
+                new("Diagnostic.FileVersion", "Expected the product base version followed by a Windows build number (0–65534)."));
         }
         var tag = plan.Get("Tag");
         if (tag.StartsWith("rel/", StringComparison.OrdinalIgnoreCase))
@@ -110,7 +112,7 @@ internal sealed partial class PlanValidator(ScriptDocument script, InstallPlan p
                 || !parts[2].StartsWith(core + ".", StringComparison.Ordinal) ||
                 version != (parts[1] == "beta" ? core + "-beta." + parts[2].Split('.')[3] : core))
             {
-                throw script.Error("Setup", "Tag", "Release tag and product version do not match.");
+                throw script.Error("Setup", "Tag", new("Diagnostic.TagVersion", "Release tag and product version do not match."));
             }
         }
         plan.Setup.TryAdd("Publisher", name);
@@ -126,7 +128,8 @@ internal sealed partial class PlanValidator(ScriptDocument script, InstallPlan p
         }
         if (plan.Files.Count == 0)
         {
-            throw script.Error("Setup", "EntryPoint", "At least one [Files.Id] source is required.");
+            throw script.Error("Setup", "EntryPoint",
+                new("Diagnostic.MissingFileSource", "At least one [Files.Id] source is required."));
         }
     }
 
@@ -138,23 +141,24 @@ internal sealed partial class PlanValidator(ScriptDocument script, InstallPlan p
         PathValue("Output", "FileName", outputName, leaf: true);
         if (!outputName.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
         {
-            throw script.Error("Output", "FileName", "Expected an .exe output name.");
+            throw script.Error("Output", "FileName", new("Diagnostic.OutputFilename", "Expected an .exe output name."));
         }
         Number("Output", plan.Output, "CompressionLevel", 0, 9);
         if (plan.Signing.TryGetValue("Thumbprint", out var thumbprint) && thumbprint.Length != 0 &&
             (thumbprint.Length != 40 || !thumbprint.All(char.IsAsciiHexDigit)))
         {
-            throw script.Error("Signing", "Thumbprint", "Use a 40-digit hexadecimal thumbprint.");
+            throw script.Error("Signing", "Thumbprint", new("Diagnostic.Thumbprint", "Use a 40-digit hexadecimal thumbprint."));
         }
         if (plan.Signing.TryGetValue("TimestampUrl", out var url) && url.Length != 0 &&
             (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https") || uri.UserInfo.Length != 0))
         {
-            throw script.Error("Signing", "TimestampUrl", "Expected an HTTP(S) timestamp server.");
+            throw script.Error("Signing", "TimestampUrl", new("Diagnostic.TimestampUrl", "Expected an HTTP(S) timestamp server."));
         }
         if (plan.Signing.TryGetValue("KeyEnvironment", out var key) && key.Length != 0 &&
             (!char.IsAsciiLetter(key[0]) && key[0] != '_' || key.Any(c => c != '_' && !char.IsAsciiLetterOrDigit(c))))
         {
-            throw script.Error("Signing", "KeyEnvironment", "Expected an environment variable name, never a secret.");
+            throw script.Error("Signing", "KeyEnvironment",
+                new("Diagnostic.SecretEnvironment", "Expected an environment variable name, never a secret."));
         }
         Choice("Upgrade", plan.Upgrade, "Legacy", "None", "NSIS");
         Booleans("Upgrade", plan.Upgrade, "AllowDowngrade");
@@ -174,7 +178,8 @@ internal sealed partial class PlanValidator(ScriptDocument script, InstallPlan p
         var languages = plan.Languages.GetValueOrDefault("Supported", "en-US,zh-CN,ja-JP").Split(',', StringSplitOptions.TrimEntries);
         if (languages.Any(item => item is not ("en-US" or "zh-CN" or "ja-JP")) || languages.Distinct().Count() != languages.Length)
         {
-            throw script.Error("Languages", "Supported", "Expected distinct locales from en-US, zh-CN and ja-JP.");
+            throw script.Error("Languages", "Supported",
+                new("Diagnostic.Languages", "Expected distinct locales from en-US, zh-CN and ja-JP."));
         }
         Choice("Languages", plan.Languages, "Default", languages);
         Choice("Theme", plan.Theme, "Mode", "Light", "Dark");
@@ -183,7 +188,7 @@ internal sealed partial class PlanValidator(ScriptDocument script, InstallPlan p
             if (plan.Theme.TryGetValue(property, out var color) &&
                 (color.Length != 7 || color[0] != '#' || !color.Skip(1).All(char.IsAsciiHexDigit)))
             {
-                throw script.Error("Theme", property, "Expected #RRGGBB.");
+                throw script.Error("Theme", property, new("Diagnostic.RgbColor", "Expected #RRGGBB."));
             }
         }
         if (plan.SchemaVersion == LayoutVocabulary.VERSION)
@@ -222,20 +227,20 @@ internal sealed partial class PlanValidator(ScriptDocument script, InstallPlan p
                 var margins = margin.Split(',', StringSplitOptions.TrimEntries);
                 if (margins.Length is not (1 or 2 or 4) || margins.Any(x => !int.TryParse(x, NumberStyles.Integer, CultureInfo.InvariantCulture, out _)))
                 {
-                    throw script.Error(section, "Margin", "Expected one, two or four integers.");
+                    throw script.Error(section, "Margin", new("Diagnostic.Margin", "Expected one, two or four integers."));
                 }
             }
             var page = Required(section, fields, "Page");
             if (!pages.Contains(page))
             {
-                throw script.Error(section, "Page", $"Unknown page '{page}'.");
+                throw script.Error(section, "Page", new("Diagnostic.UnknownPage", "Unknown page '{0}'.", page));
             }
             var binding = control.Get("Binding");
             if (binding.Length > 0 && binding is not ("Directory" or "AllUsers" or "DesktopShortcut" or "StartMenuShortcut" or "LaunchApplication") &&
                 !plan.Variables.ContainsKey(binding) && !((binding.StartsWith("Task.", StringComparison.Ordinal) ||
                     binding.StartsWith("Component.", StringComparison.Ordinal)) && variables.ContainsKey(binding)))
             {
-                throw script.Error(section, "Binding", $"Unknown binding '{binding}'.");
+                throw script.Error(section, "Binding", new("Diagnostic.UnknownBinding", "Unknown binding '{0}'.", binding));
             }
             var current = control;
             HashSet<string> visited = new(StringComparer.OrdinalIgnoreCase) { control.Id };
@@ -245,7 +250,8 @@ internal sealed partial class PlanValidator(ScriptDocument script, InstallPlan p
                     !current.Get("Page").Equals(page, StringComparison.OrdinalIgnoreCase) ||
                     current.Get("Type") is not ("Grid" or "StackPanel" or "Border"))
                 {
-                    throw script.Error(section, "Parent", "Expected an acyclic chain of containers on the same page.");
+                    throw script.Error(section, "Parent",
+                        new("Diagnostic.PageHierarchy", "Expected an acyclic chain of containers on the same page."));
                 }
             }
         }
@@ -278,7 +284,7 @@ internal sealed partial class PlanValidator(ScriptDocument script, InstallPlan p
             var name = PathValue(section, "Name", Required(section, item.Values, "Name"));
             if (name.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) || !links.Add(location + "/" + name))
             {
-                throw script.Error(section, "Name", "Shortcut names must be unique and omit .lnk.");
+                throw script.Error(section, "Name", new("Diagnostic.ShortcutName", "Shortcut names must be unique and omit .lnk."));
             }
             PathValue(section, "Target", item.Get("Target", plan.Get("EntryPoint")));
         }
@@ -290,14 +296,15 @@ internal sealed partial class PlanValidator(ScriptDocument script, InstallPlan p
                 key.StartsWith(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\", StringComparison.OrdinalIgnoreCase) ||
                 key.Split('\\').Length < 3 || key.Contains('/'))
             {
-                throw script.Error(section, "Key", @"Expected Software\Vendor\Product under the current scope.");
+                throw script.Error(section, "Key",
+                    new("Diagnostic.RegistryKey", "Expected Software\\Vendor\\Product under the current scope."));
             }
             PathValue(section, "Key", key);
             Required(section, item.Values, "Name");
             Choice(section, item.Values, "Type", "String", "DWord");
             if (item.Get("Type") == "DWord" && !uint.TryParse(item.Get("Value"), NumberStyles.None, CultureInfo.InvariantCulture, out _))
             {
-                throw script.Error(section, "Value", "Expected an unsigned 32-bit integer.");
+                throw script.Error(section, "Value", new("Diagnostic.UnsignedInteger", "Expected an unsigned 32-bit integer."));
             }
         }
         foreach (var item in plan.Actions)
@@ -313,7 +320,8 @@ internal sealed partial class PlanValidator(ScriptDocument script, InstallPlan p
             }
             if (path && item.Get("Arguments").Length > 0 || !path && !target.EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
             {
-                throw script.Error(section, "Target", "Launch requires a packaged .exe. AddToPath only accepts a directory.");
+                throw script.Error(section, "Target",
+                    new("Diagnostic.ActionDestination", "Launch requires a packaged .exe. AddToPath only accepts a directory."));
             }
         }
     }
@@ -325,27 +333,27 @@ internal sealed partial class PlanValidator(ScriptDocument script, InstallPlan p
             var relative = WindowsPath.Relative(value);
             if (leaf && relative.Contains('/'))
             {
-                throw script.Error(section, key, "Expected a single Windows filename.");
+                throw script.Error(section, key, new("Diagnostic.SimpleFilename", "Expected a single Windows filename."));
             }
             return relative;
         }
         catch (InvalidDataException error)
         {
-            throw script.Error(section, key, error.Message, "NS230", error);
+            throw script.WrapError(section, key, "NS230", error);
         }
     }
 
     private string Required(string section, Dictionary<string, string> fields, string key)
     {
         return fields.TryGetValue(key, out var value) && !string.IsNullOrWhiteSpace(value)
-            ? value : throw script.Error(section, key, "A value is required.");
+            ? value : throw script.Error(section, key, new("Diagnostic.RequiredValue", "A value is required."));
     }
 
     private void Choice(string section, Dictionary<string, string> fields, string key, params string[] choices)
     {
         if (fields.TryGetValue(key, out var value) && !choices.Contains(value))
         {
-            throw script.Error(section, key, "Expected one of " + string.Join(", ", choices) + ".");
+            throw script.Error(section, key, new("Diagnostic.Choices", "Expected one of {0}.", string.Join(", ", choices)));
         }
     }
 
@@ -355,7 +363,7 @@ internal sealed partial class PlanValidator(ScriptDocument script, InstallPlan p
         {
             if (fields.TryGetValue(key, out var value) && !bool.TryParse(value, out _))
             {
-                throw script.Error(section, key, "Expected true or false.");
+                throw script.Error(section, key, new("Diagnostic.Boolean", "Expected true or false."));
             }
         }
     }
@@ -365,7 +373,8 @@ internal sealed partial class PlanValidator(ScriptDocument script, InstallPlan p
         if (fields.TryGetValue(key, out var value) && (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number)
             || number < minimum || number > maximum))
         {
-            throw script.Error(section, key, $"Expected an integer between {minimum} and {maximum}.");
+            throw script.Error(section, key,
+                new("Diagnostic.IntegerRange", "Expected an integer between {0} and {1}.", minimum, maximum));
         }
     }
 

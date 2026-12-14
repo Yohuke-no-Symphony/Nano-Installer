@@ -58,7 +58,7 @@ internal sealed partial class EditorPane : UserControl, IDisposable
                 {
                     new TextBlock
                     {
-                        Text = labels.Pick("Delete these items and their references?", "删除以下项目及相关引用？", "以下の項目と参照を削除しますか？"),
+                        Text = labels.Get("Project.ConfirmDelete"),
                         TextWrapping = Avalonia.Media.TextWrapping.Wrap
                     },
                     list,

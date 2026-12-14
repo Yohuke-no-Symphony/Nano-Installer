@@ -23,14 +23,14 @@ internal sealed partial class DesignerActions(StudioViewModel model, StudioDocum
     public bool CanPaste => clipboard is not null && CanEditProperties && model.Group is "Controls" or "Pages";
     public bool CanToggleLock => model.CanEdit && IsLayoutElement && (!Locked ||
         string.Equals(Script?.Get(Section, "Locked"), "true", StringComparison.OrdinalIgnoreCase));
-    public string CopyLabel => Labels.Pick("Copy", "复制", "コピー");
-    public string CutLabel => Labels.Pick("Cut", "剪切", "切り取り");
-    public string PasteLabel => Labels.Pick("Paste", "粘贴", "貼り付け");
-    public string DuplicateLabel => Labels.Pick("Duplicate", "创建副本", "複製");
-    public string RenameLabel => Labels.Pick("Rename ID", "修改标识符", "ID を変更");
-    public string LockLabel => Locked ? Labels.Pick("Unlock", "解锁", "ロック解除") : Labels.Pick("Lock", "锁定", "ロック");
-    public string HideLabel => Hidden ? Labels.Pick("Show", "显示", "表示") : Labels.Pick("Hide", "隐藏", "非表示");
-    public string StateLabel => Labels.Pick("Preview state", "预览状态", "プレビュー状態");
+    public string CopyLabel => Labels.Get("Edit.Copy");
+    public string CutLabel => Labels.Get("Edit.Cut");
+    public string PasteLabel => Labels.Get("Edit.Paste");
+    public string DuplicateLabel => Labels.Get("Edit.Duplicate");
+    public string RenameLabel => Labels.Get("Edit.Rename");
+    public string LockLabel => Locked ? Labels.Get("Edit.Unlock") : Labels.Get("Edit.Lock");
+    public string HideLabel => Hidden ? Labels.Get("Edit.Show") : Labels.Get("Edit.Hide");
+    public string StateLabel => Labels.Get("Designer.State");
     internal Func<string[], Task<bool>>? ConfirmDelete { get; set; }
 
     [ObservableProperty]
@@ -62,7 +62,7 @@ internal sealed partial class DesignerActions(StudioViewModel model, StudioDocum
         if (id.Split('.').Any(segment => segment.Length == 0) || !id.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.') ||
             script.Find(replacement) is not null && !replacement.Equals(Section, StringComparison.OrdinalIgnoreCase))
         {
-            model.Alert = Labels.Pick("Choose a valid, unique identifier.", "请输入有效且唯一的标识符。", "有効かつ一意の ID を入力してください。");
+            model.Alert = Labels.Get("Error.Identifier");
             return;
         }
         try
@@ -160,7 +160,7 @@ internal sealed partial class DesignerActions(StudioViewModel model, StudioDocum
         var subtree = DesignerHierarchy.Subtree(source, section);
         if (subtree.Any(item => source.Get(item, "Type") == "PageHost"))
         {
-            model.Alert = Labels.Pick("Only one page host is allowed.", "页面容器只能有一个。", "ページホストは 1 つのみ指定できます。");
+            model.Alert = Labels.Get("Error.OnePageHost");
             return;
         }
         var mapping = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -209,10 +209,6 @@ internal sealed partial class DesignerActions(StudioViewModel model, StudioDocum
         {
             return;
         }
-        if (target.Page.Length > 0 && DesignerHierarchy.Subtree(script, section).Any(item => script.Get(item, "Type") == "PageHost"))
-        {
-            return;
-        }
         document.Modify(copy => DesignerHierarchy.Place(copy, section, target));
         model.Select(section);
     }
@@ -223,7 +219,7 @@ internal sealed partial class DesignerActions(StudioViewModel model, StudioDocum
             !DesignerHierarchy.IsLocked(script, section) && !DesignerHierarchy.IsRoot(script, section);
     }
 
-    internal void Resize(string section, int x, int y, int width, int height)
+    internal void Resize(string section, int x, int y, int? width, int? height)
     {
         if (!CanMove(section) || Script is not { } script)
         {
@@ -231,13 +227,23 @@ internal sealed partial class DesignerActions(StudioViewModel model, StudioDocum
         }
         document.Modify(copy =>
         {
-            if (DesignerTarget.Current(script, section).ContainerType(script) == "Canvas")
+            var position = DesignerTarget.Current(script, section);
+            if (position.ContainerType(script) == "Canvas" && position.X != x)
             {
                 DesignerHierarchy.SetNumber(copy, section, "X", x);
+            }
+            if (position.ContainerType(script) == "Canvas" && position.Y != y)
+            {
                 DesignerHierarchy.SetNumber(copy, section, "Y", y);
             }
-            DesignerHierarchy.SetNumber(copy, section, "Width", Math.Max(1, width));
-            DesignerHierarchy.SetNumber(copy, section, "Height", Math.Max(1, height));
+            if (width.HasValue)
+            {
+                DesignerHierarchy.SetNumber(copy, section, "Width", Math.Max(1, width.Value));
+            }
+            if (height.HasValue)
+            {
+                DesignerHierarchy.SetNumber(copy, section, "Height", Math.Max(1, height.Value));
+            }
         });
         model.Select(section);
     }

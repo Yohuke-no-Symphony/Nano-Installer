@@ -3,9 +3,38 @@
   <UserControl.Resources>
     <s:StudioIconConverter x:Key="NodeIcon"/>
   </UserControl.Resources>
-  <Grid RowDefinitions="*,Auto,Auto" Margin="8" RowSpacing="6">
-    <ListBox Name="Outline" ItemsSource="{Binding Nodes}" SelectedItem="{Binding Selected,Mode=TwoWay}"
+  <Grid RowDefinitions="Auto,*" Margin="8" RowSpacing="6">
+    <TextBox Name="OutlineSearch" Text="{Binding OutlineSearch,Mode=TwoWay}" PlaceholderText="{Binding Labels.SearchOutline}"
+             AutomationProperties.Name="{Binding Labels.SearchOutline}" CornerRadius="6" VerticalContentAlignment="Center">
+      <TextBox.InnerLeftContent>
+        <icons:MaterialIcon Kind="Magnify" Width="18" Height="18" Foreground="{DynamicResource StudioMuted}" Margin="9,0,0,0"/>
+      </TextBox.InnerLeftContent>
+      <TextBox.InnerRightContent>
+        <Button IsVisible="{Binding !!OutlineSearch}" Command="{Binding ClearOutlineSearchCommand}"
+                Background="Transparent" BorderThickness="0" Padding="6" ToolTip.Tip="{Binding Labels.ClearSearch}"
+                AutomationProperties.Name="{Binding Labels.ClearSearch}">
+          <icons:MaterialIcon Kind="Close" Width="16" Height="16"/>
+        </Button>
+      </TextBox.InnerRightContent>
+    </TextBox>
+    <ListBox Grid.Row="1" Name="Outline" ItemsSource="{Binding VisibleNodes}" SelectedItem="{Binding Selected,Mode=TwoWay}"
              Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+      <ListBox.ContextMenu>
+        <ContextMenu>
+          <MenuItem Header="{Binding Labels.Add}" Click="OnAdd">
+            <MenuItem.IsVisible>
+              <MultiBinding Converter="{x:Static BoolConverters.Or}">
+                <Binding Path="CanAdd"/>
+                <Binding Path="IsCollection"/>
+              </MultiBinding>
+            </MenuItem.IsVisible>
+            <MenuItem.Icon><icons:MaterialIcon Kind="Plus" Width="16" Height="16"/></MenuItem.Icon>
+          </MenuItem>
+          <MenuItem Header="{Binding Labels.Remove}" Command="{Binding RemoveCommand}" IsVisible="{Binding CanDelete}">
+            <MenuItem.Icon><icons:MaterialIcon Kind="DeleteOutline" Width="16" Height="16"/></MenuItem.Icon>
+          </MenuItem>
+        </ContextMenu>
+      </ListBox.ContextMenu>
       <ListBox.Styles>
         <Style Selector="ListBoxItem">
           <Setter Property="Padding" Value="6,4"/>
@@ -31,14 +60,10 @@
         </DataTemplate>
       </ListBox.ItemTemplate>
     </ListBox>
-    <Grid Grid.Row="1" ColumnDefinitions="*,Auto" ColumnSpacing="5" IsVisible="{Binding CanAdd}" IsEnabled="{Binding CanEdit}">
-      <TextBox Text="{Binding NewId,Mode=TwoWay}" PlaceholderText="{Binding Labels.Name}" VerticalContentAlignment="Center"/>
-      <Button Grid.Column="1" Content="{Binding Labels.Add}" Command="{Binding AddCommand}"/>
-    </Grid>
-    <StackPanel Grid.Row="2" Orientation="Horizontal" Spacing="6" IsEnabled="{Binding CanEdit}" IsVisible="{Binding CanDelete}">
-      <Button Content="↑" Command="{Binding MoveUpCommand}" IsVisible="{Binding CanMove}"/>
-      <Button Content="↓" Command="{Binding MoveDownCommand}" IsVisible="{Binding CanMove}"/>
-      <Button Content="{Binding Labels.Remove}" Command="{Binding RemoveCommand}"/>
-    </StackPanel>
+    <TextBlock Grid.Row="1" Text="{Binding Labels.NoMatches}" IsVisible="{Binding !VisibleNodes.Length}"
+               Margin="8,12" Foreground="{DynamicResource StudioMuted}" IsHitTestVisible="False"/>
+    <Canvas Grid.Row="1" ClipToBounds="True" IsHitTestVisible="False">
+      <Border Name="OutlineGuide" BorderBrush="{DynamicResource StudioAccentText}" IsVisible="False"/>
+    </Canvas>
   </Grid>
 </UserControl>

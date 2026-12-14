@@ -1,0 +1,17 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:s="using:NanoInstaller.Studio" x:Class="NanoInstaller.Studio.OutlineAddDialog" x:DataType="s:OutlineAddViewModel"
+        Title="{Binding Labels.Add}" Width="360" SizeToContent="Height" CanResize="False"
+        Background="{DynamicResource StudioSurface}" Foreground="{DynamicResource StudioText}"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+  <StackPanel Margin="22" Spacing="14">
+    <TextBlock Text="{Binding SectionTitle}" FontWeight="SemiBold"/>
+    <TextBox Name="Identifier" Text="{Binding Identifier,Mode=TwoWay}" PlaceholderText="{Binding Labels.Name}"
+             AutomationProperties.Name="{Binding Labels.Name}" VerticalContentAlignment="Center"/>
+    <TextBlock Name="EntryError" Text="{Binding Error}" IsVisible="{Binding !!Error}"
+               TextWrapping="Wrap" Foreground="{DynamicResource StudioError}"/>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+      <Button Content="{Binding Labels.Cancel}" Click="OnCancel" IsCancel="True"/>
+      <Button Content="{Binding Labels.Add}" Classes="primary" Command="{Binding SubmitCommand}" IsDefault="True"/>
+    </StackPanel>
+  </StackPanel>
+</Window>

@@ -12,7 +12,8 @@ public static class ProjectTemplates
     public static string Resolve(string name)
     {
         var key = Names.FirstOrDefault(x => x.Equals(name, StringComparison.OrdinalIgnoreCase))
-            ?? throw new ArgumentException($"Unknown template '{name}'.");
+            ?? throw new DiagnosticMessage("Diagnostic.UnknownTemplate", "Unknown template '{0}'.", name)
+                .CreateException(text => new ArgumentException(text));
         var root = Path.Combine(AppContext.BaseDirectory, "templates");
         return key == "Modern" ? Path.Combine(root, "Default.nsiw") : Path.Combine(root, "layouts", key + ".nsiw");
     }

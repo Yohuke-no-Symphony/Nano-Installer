@@ -1,0 +1,39 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:icons="using:Material.Icons.Avalonia" xmlns:s="using:NanoInstaller.Studio"
+             x:Class="NanoInstaller.Studio.SnapTools" x:DataType="s:StudioViewModel">
+  <UserControl.Styles>
+    <Style Selector="ToggleButton">
+      <Setter Property="Width" Value="30"/>
+      <Setter Property="Height" Value="30"/>
+      <Setter Property="Padding" Value="5"/>
+      <Setter Property="CornerRadius" Value="5"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="{DynamicResource StudioMuted}"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="ToggleButton:checked /template/ ContentPresenter">
+      <Setter Property="Background" Value="{DynamicResource StudioSoft}"/>
+      <Setter Property="Foreground" Value="{DynamicResource StudioAccentText}"/>
+    </Style>
+    <Style Selector="icons|MaterialIcon">
+      <Setter Property="Width" Value="18"/>
+      <Setter Property="Height" Value="18"/>
+    </Style>
+  </UserControl.Styles>
+  <StackPanel Orientation="Horizontal" Spacing="3">
+    <ToggleButton Name="ContainerToggle" IsChecked="{Binding SnapContainer, Mode=TwoWay}"
+                  ToolTip.Tip="{Binding Labels.SnapContainer}" AutomationProperties.Name="{Binding Labels.SnapContainer}">
+      <icons:MaterialIcon Kind="Crosshairs"/>
+    </ToggleButton>
+    <ToggleButton Name="ControlsToggle" IsChecked="{Binding SnapControls, Mode=TwoWay}"
+                  ToolTip.Tip="{Binding Labels.SnapControls}" AutomationProperties.Name="{Binding Labels.SnapControls}">
+      <icons:MaterialIcon Kind="AlignHorizontalLeft"/>
+    </ToggleButton>
+    <ToggleButton Name="GridToggle" IsChecked="{Binding SnapGrid, Mode=TwoWay}"
+                  ToolTip.Tip="{Binding Labels.SnapGrid}" AutomationProperties.Name="{Binding Labels.SnapGrid}">
+      <icons:MaterialIcon Kind="GridOn"/>
+    </ToggleButton>
+  </StackPanel>
+</UserControl>

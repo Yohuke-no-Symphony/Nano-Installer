@@ -127,7 +127,7 @@ internal sealed partial class NewProjectViewModel : ObservableObject
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
-            Error = exception.Message;
+            Error = Labels.Studio.Describe(exception);
         }
     }
 
@@ -188,7 +188,7 @@ internal sealed partial class NewProjectViewModel : ObservableObject
         catch (Exception exception) when (exception is ScriptException or ArgumentException or InvalidDataException or
             IOException or UnauthorizedAccessException or NotSupportedException)
         {
-            Error = $"{Labels.Failed} {exception.Message}";
+            Error = $"{Labels.Failed} {Labels.Studio.Describe(exception)}";
             return;
         }
         finally

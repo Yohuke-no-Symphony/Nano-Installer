@@ -16,7 +16,7 @@ public static class WindowsPath
                 stem is "AUX" or "NUL" or "PRN" or "CON" or "CONIN$" or "CONOUT$" ||
                 (stem.Length == 4 && stem[..3] is "COM" or "LPT" && "0123456789¹²³".Contains(stem[3])))
             {
-                throw new InvalidDataException($"Invalid relative path '{value}'.");
+                throw DiagnosticMessage.InvalidData("Diagnostic.RelativePath", "Invalid relative path '{0}'.", value);
             }
         }
         return relative;

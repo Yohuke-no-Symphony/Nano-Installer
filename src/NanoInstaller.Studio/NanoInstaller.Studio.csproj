@@ -12,6 +12,8 @@
     <ProjectReference Include="../NanoInstaller.Packaging/NanoInstaller.Packaging.csproj" />
     <AvaloniaResource Include="../../assets/NanoInstaller-64.png" Link="Assets/NanoInstaller.png" />
     <Content Include="../../templates/**/*" Link="templates/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="I18n/Languages/*.json" Link="i18n/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <EmbeddedResource Include="I18n/Languages/en-US.json" LogicalName="Studio.English" />
     <InternalsVisibleTo Include="NanoInstaller.Studio.Tests" />
     <PackageReference Include="Avalonia.Desktop" />
     <PackageReference Include="Avalonia.Themes.Fluent" />

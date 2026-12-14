@@ -13,7 +13,8 @@ internal sealed record NewProjectRequest(string Name, string Id, string EntryPoi
             EntryPoint.Contains(',') || new[] { Name, Id, EntryPoint, Publisher, Payload }
                 .Any(value => value?.Contains("${", StringComparison.Ordinal) == true))
         {
-            throw new ArgumentException("Expected literal values, an absolute project folder and a single application ID.");
+            throw new DiagnosticMessage("Error.InvalidProject", "Expected literal values, an absolute project folder and a single application ID.")
+                .CreateException(text => new ArgumentException(text));
         }
         var directory = Path.GetFullPath(Location);
         var path = Path.Combine(directory, WindowsPath.Relative(Id) + ".nsiw");

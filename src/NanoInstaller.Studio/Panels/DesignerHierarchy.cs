@@ -6,8 +6,13 @@ namespace NanoInstaller.Studio;
 
 internal static class DesignerHierarchy
 {
-    internal static bool IsContainer(ScriptDocument script, string section) =>
-        LayoutVocabulary.Containers.Contains(script.Get(section, "Type")) && script.Get(section, "Type") != "PageHost";
+    private const int MAX_LAYOUT_DEPTH = 128;
+
+    internal static bool IsContainer(ScriptDocument script, string section)
+    {
+        var type = script.Get(section, "Type");
+        return ProjectOutline.UsesLayout(script) ? LayoutVocabulary.Containers.Contains(type) : type is "Grid" or "StackPanel" or "Border";
+    }
 
     internal static bool IsLocked(ScriptDocument script, string section)
     {
@@ -57,8 +62,11 @@ internal static class DesignerHierarchy
         return currentPage;
     }
 
-    internal static List<string> Subtree(ScriptDocument script, string section)
+    internal static List<string> Subtree(ScriptDocument script, string section) => Subtree(script, section, out _);
+
+    private static List<string> Subtree(ScriptDocument script, string section, out int height)
     {
+        height = 1;
         var result = new List<string> { section };
         if (ProjectOutline.Group(section) is not ("Controls" or "Pages"))
         {
@@ -75,34 +83,59 @@ internal static class DesignerHierarchy
             result.AddRange(controls.Where(item => script.Get(item, "Scope") == "Shared" &&
                 script.Get(item, "OnPage").Equals(id, StringComparison.OrdinalIgnoreCase) && visited.Add(item)));
         }
+        var endOfLevel = result.Count;
         for (var index = 0; index < result.Count; index++)
         {
             result.AddRange(children[result[index]].Where(visited.Add));
+            if (index + 1 == endOfLevel && endOfLevel < result.Count)
+            {
+                height++;
+                endOfLevel = result.Count;
+            }
         }
         return result;
     }
 
     internal static bool Accepts(ScriptDocument script, DesignerTarget target, string? moving = null)
     {
+        var layout = ProjectOutline.UsesLayout(script);
         if (target.Page.Length > 0 && script.Find("Pages." + target.Page) is null)
         {
             return false;
         }
+        var subtreeHeight = 1;
+        if (moving != null && !target.IsSameParent(script, moving))
+        {
+            var subtree = IsContainer(script, moving) ? Subtree(script, moving, out subtreeHeight) : [moving];
+            if (subtree.Any(section => script.Get(section, "Locked").Equals("true", StringComparison.OrdinalIgnoreCase) ||
+                target.Page.Length > 0 && script.Get(section, "Type") == "PageHost"))
+            {
+                return false;
+            }
+        }
         if (target.Parent.Length == 0)
         {
-            return target.Page.Length > 0;
+            return target.Page.Length > 0 && (!layout || subtreeHeight <= MAX_LAYOUT_DEPTH);
         }
-        var parent = "Controls." + target.Parent;
-        if (!IsContainer(script, parent) || IsLocked(script, parent) ||
-            !script.Get(parent, "Page").Equals(target.Page, StringComparison.OrdinalIgnoreCase))
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var id = target.Parent;
+        while (seen.Add(id))
         {
-            return false;
+            var parent = "Controls." + id;
+            if (parent.Equals(moving, StringComparison.OrdinalIgnoreCase) || !IsContainer(script, parent) ||
+                script.Get(parent, "Locked").Equals("true", StringComparison.OrdinalIgnoreCase) ||
+                !script.Get(parent, "Page").Equals(target.Page, StringComparison.OrdinalIgnoreCase) ||
+                layout && (seen.Count + subtreeHeight > MAX_LAYOUT_DEPTH || (script.Get(parent, "Scope") == "Shared") != (target.Page.Length == 0)))
+            {
+                return false;
+            }
+            id = script.Get(parent, "Parent");
+            if (id.Length == 0)
+            {
+                return target.Page.Length > 0 || layout && IsRoot(script, parent);
+            }
         }
-        if (moving is null)
-        {
-            return true;
-        }
-        return !Subtree(script, moving).Contains(parent, StringComparer.OrdinalIgnoreCase);
+        return false;
     }
 
     internal static void AssignScope(ScriptDocument script, string section, string page)
@@ -122,6 +155,7 @@ internal static class DesignerHierarchy
 
     internal static void Place(ScriptDocument script, string section, DesignerTarget target)
     {
+        target.ApplyAlignment(script, section);
         var sameParent = target.IsSameParent(script, section);
         var type = target.ContainerType(script);
         if (!sameParent)

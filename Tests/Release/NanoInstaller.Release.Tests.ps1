@@ -16,7 +16,9 @@ Describe 'Nano Installer local release orchestration' {
         }
         Copy-Item "$PSScriptRoot/../../scripts/publish/*" "$root/scripts/publish/"
         Set-Content -LiteralPath "$root/Directory.Build.props" '<Project><PropertyGroup><NanoBaseVersion>1.0.0</NanoBaseVersion></PropertyGroup></Project>'
-        InModuleScope NanoInstaller.Release {
+        InModuleScope NanoInstaller.Release -Parameters @{ Languages = "$PSScriptRoot/../../src/NanoInstaller.Studio/I18n/Languages" } {
+            param($Languages)
+            $script:languages = $Languages
             $script:platform = 'win-x64'
             $script:headTags = 'rel/beta/2.5.0.4'
             $script:allTags = ''
@@ -48,6 +50,10 @@ Describe 'Nano Installer local release orchestration' {
                         if ($component -eq 'NanoInstaller.Cli') { $component = 'nano-installer' }
                         [IO.Directory]::CreateDirectory($target) | Out-Null
                         Set-Content -LiteralPath "$target/$component$suffix" 'fixture'
+                        if ($component -eq 'NanoInstaller.Studio')
+                        {
+                            Copy-Item -LiteralPath $script:languages -Destination "$target/i18n" -Recurse
+                        }
                         if ($component -in 'NanoInstaller.Studio','nano-installer')
                         {
                             [IO.Directory]::CreateDirectory("$target/templates") | Out-Null
@@ -131,6 +137,11 @@ Describe 'Nano Installer local release orchestration' {
             $script:compiledPayload | Should -Match 'nano-installer\.exe'
             $script:compiledConfig | Should -Match '2\.5\.0\.123'
             $script:compiledPayload | Should -Match 'template\.json'
+            foreach ($id in 'en-US','zh-CN','ja-JP')
+            {
+                $manifest.Files.Path | Should -Contain "NanoInstaller/i18n/$id.json"
+                $script:compiledPayload | Should -Match ('i18n[\\/]' + [regex]::Escape("$id.json"))
+            }
             $script:calls | Where-Object { $_ -like 'dotnet publish *' } | Should -HaveCount 5
             $script:calls | Where-Object { $_ -like 'dotnet publish *' } | ForEach-Object {
                 $_ | Should -Match '-p:Version=2\.5\.0-beta\.4'
@@ -199,8 +210,27 @@ Describe 'Nano Installer local release orchestration' {
             $script:ready = $false
             $out = Invoke-NanoPublish -RepositoryRoot $Root -Preview -OutputDirectory "$Root/preview"
             Test-Path "$out/NanoInstaller-1.0.0-dev-osx-arm64-preview.dmg" | Should -BeTrue
+            $manifest = Get-Content "$out/package-manifest.json" -Raw | ConvertFrom-Json
+            foreach ($id in 'en-US','zh-CN','ja-JP')
+            {
+                $manifest.Files.Path | Should -Contain "Nano Installer Studio.app/Contents/MacOS/i18n/$id.json"
+            }
             $script:calls | Where-Object { $_ -like '*Bootstrap*' } | Should -BeNullOrEmpty
             $script:calls | Where-Object { $_ -like 'hdiutil verify*' } | Should -HaveCount 1
+        }
+    }
+
+    It 'rejects an invalid translation before signing or packaging' {
+        InModuleScope NanoInstaller.Release -Parameters @{ Root = $root } {
+            param($Root)
+            Copy-Item -LiteralPath $script:languages -Destination "$Root/Languages" -Recurse
+            $script:languages = "$Root/Languages"
+            $pack = "$Root/Languages/ja-JP.json"
+            $json = [IO.File]::ReadAllText($pack).Replace('{1}', '{0}')
+            [IO.File]::WriteAllText($pack, $json)
+            { Invoke-NanoPublish -RepositoryRoot $Root -Release -NsisPath "$Root/assets/makensis.exe" } |
+                Should -Throw '*mismatched format arguments*'
+            $script:calls | Where-Object { $_ -like 'makensis.exe /NOCD*' } | Should -BeNullOrEmpty
         }
     }
 

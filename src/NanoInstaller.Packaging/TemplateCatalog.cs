@@ -33,7 +33,9 @@ public static class TemplateCatalog
         var path = Path.Combine(directory, "template.json");
         if (!File.Exists(path))
         {
-            throw new FileNotFoundException($"Windows template not found: {path}. Install the offline tool suite or specify --templates.");
+            throw new DiagnosticMessage(
+                "Diagnostic.MissingTemplate", "Windows template not found: {0}. Install the offline tool suite or specify --templates.", path)
+                .CreateException(text => new FileNotFoundException(text));
         }
         PackagePaths.RejectLink(directory);
         PackagePaths.RejectLink(path);
@@ -41,14 +43,14 @@ public static class TemplateCatalog
         var root = manifest.RootElement;
         if (root.GetProperty("protocol").GetInt32() != PROTOCOL || root.GetProperty("version").GetString() != VERSION)
         {
-            throw new InvalidDataException("Incompatible Windows template.");
+            throw DiagnosticMessage.InvalidData("Diagnostic.TemplateVersion", "Incompatible Windows template.");
         }
         var entries = root.GetProperty("files").EnumerateObject().ToDictionary(p => p.Name, p => p.Value.GetString(), StringComparer.OrdinalIgnoreCase);
         PackagePaths.CheckEntries(entries.Keys);
         var actual = Sources(directory).ToArray();
         if (actual.Length != entries.Count)
         {
-            throw new InvalidDataException("Template inventory changed.");
+            throw DiagnosticMessage.InvalidData("Diagnostic.TemplateInventory", "Template inventory changed.");
         }
         foreach (var file in actual)
         {
@@ -56,21 +58,23 @@ public static class TemplateCatalog
             if (!entries.TryGetValue(file.TargetPath, out var sha) ||
                 !string.Equals(sha, Convert.ToHexString(SHA256.HashData(stream)), StringComparison.OrdinalIgnoreCase))
             {
-                throw new InvalidDataException($"Template checksum mismatch: {file.TargetPath}.");
+                throw DiagnosticMessage.InvalidData(
+                    "Diagnostic.TemplateChecksum", "Template checksum mismatch: {0}.", file.TargetPath);
             }
         }
         foreach (var file in new[] { "Bootstrap.exe", "Uninstall.exe", "runtime/" + SETUP })
         {
             if (!entries.ContainsKey(file))
             {
-                throw new InvalidDataException($"Missing runtime file: {file}");
+                throw DiagnosticMessage.InvalidData("Diagnostic.MissingRuntimeFile", "Missing runtime file: {0}", file);
             }
             using var stream = File.OpenRead(Path.Combine(directory, file));
             using var reader = new PEReader(stream);
             if (reader.PEHeaders.CoffHeader.Machine != Machine.Amd64 || reader.PEHeaders.CorHeader != null ||
                 reader.PEHeaders.PEHeader?.CertificateTableDirectory.Size != 0)
             {
-                throw new InvalidDataException($"Expected an unsigned x64 native executable: {file}");
+                throw DiagnosticMessage.InvalidData(
+                    "Diagnostic.NativeTemplate", "Expected an unsigned x64 native executable: {0}", file);
             }
         }
     }

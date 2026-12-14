@@ -68,7 +68,7 @@ internal sealed class PayloadScanner(ScriptDocument script, InstallPlan plan, st
                         RejectLink(child, attributes);
                         if (Path.DirectorySeparatorChar != '\\' && Path.GetFileName(child).Contains('\\'))
                         {
-                            throw new InvalidDataException($"Ambiguous Windows path '{child}'.");
+                            throw DiagnosticMessage.InvalidData("Diagnostic.AmbiguousPath", "Ambiguous Windows path '{0}'.", child);
                         }
                         if (attributes.HasFlag(FileAttributes.Directory))
                         {
@@ -97,12 +97,12 @@ internal sealed class PayloadScanner(ScriptDocument script, InstallPlan plan, st
             patterns.Complete();
             if (payload.Count == start)
             {
-                throw script.Error(section, "Source", "The source did not produce any files.", "NS303");
+                throw script.Error(section, "Source", new("Diagnostic.NoFiles", "The source did not produce any files."), "NS303");
             }
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or NotSupportedException)
         {
-            throw script.Error(section, "Source", error.Message, "NS304", error);
+            throw script.WrapError(section, "Source", "NS304", error);
         }
 
         void AddFile(string path, string relative)
@@ -124,15 +124,15 @@ internal sealed class PayloadScanner(ScriptDocument script, InstallPlan plan, st
         }
         catch (InvalidDataException error)
         {
-            throw script.Error(section, key, error.Message, "NS305", error);
+            throw script.WrapError(section, key, "NS305", error);
         }
         if (relative.Split('/')[0].ToUpperInvariant() is "UNINSTALL.EXE" or "INSTALL-STATE.INI" or ".NANO-INSTALL.JSON" or ".NANO-TRANSACTION")
         {
-            throw script.Error(section, key, $"Reserved installer path '{relative}'.", "NS306");
+            throw script.Error(section, key, new("Diagnostic.ReservedPath", "Reserved installer path '{0}'.", relative), "NS306");
         }
         if (!directory && (directories.ContainsKey(relative) || !files.Add(relative)))
         {
-            throw script.Error(section, key, $"Duplicate destination '{relative}'.", "NS307");
+            throw script.Error(section, key, new("Diagnostic.DuplicateTarget", "Duplicate destination '{0}'.", relative), "NS307");
         }
         var end = directory ? relative.Length : relative.LastIndexOf('/');
         while (end > 0)
@@ -140,7 +140,7 @@ internal sealed class PayloadScanner(ScriptDocument script, InstallPlan plan, st
             var path = relative[..end];
             if (files.Contains(path) || directories.TryGetValue(path, out var previous) && previous != path)
             {
-                throw script.Error(section, key, $"Conflicting destination '{path}'.", "NS308");
+                throw script.Error(section, key, new("Diagnostic.TargetConflict", "Conflicting destination '{0}'.", path), "NS308");
             }
             directories[path] = path;
             end = path.LastIndexOf('/');
@@ -152,14 +152,16 @@ internal sealed class PayloadScanner(ScriptDocument script, InstallPlan plan, st
     {
         if (!files.Contains(WindowsPath.Relative(plan.Get("EntryPoint"))))
         {
-            throw script.Error("Setup", "EntryPoint", "The entry point is not in the payload.", "NS309");
+            throw script.Error("Setup", "EntryPoint",
+                new("Diagnostic.MissingEntryPoint", "The entry point is not in the payload."), "NS309");
         }
         foreach (var item in plan.Shortcuts)
         {
             var target = WindowsPath.Relative(item.Get("Target", plan.Get("EntryPoint")));
             if (!files.Contains(target) && !target.Equals("Uninstall.exe", StringComparison.OrdinalIgnoreCase))
             {
-                throw script.Error("Shortcuts." + item.Id, "Target", $"Unknown shortcut target '{target}'.", "NS310");
+                throw script.Error("Shortcuts." + item.Id, "Target",
+                    new("Diagnostic.ShortcutTarget", "Unknown shortcut target '{0}'.", target), "NS310");
             }
         }
         foreach (var item in plan.Actions)
@@ -168,7 +170,8 @@ internal sealed class PayloadScanner(ScriptDocument script, InstallPlan plan, st
             var target = item.Get("Target", path ? "." : plan.Get("EntryPoint"));
             if (path ? target != "." && !directories.ContainsKey(WindowsPath.Relative(target)) : !files.Contains(WindowsPath.Relative(target)))
             {
-                throw script.Error("Actions." + item.Id, "Target", $"Unknown action target '{target}'.", "NS311");
+                throw script.Error("Actions." + item.Id, "Target",
+                    new("Diagnostic.ActionTarget", "Unknown action target '{0}'.", target), "NS311");
             }
         }
     }
@@ -211,13 +214,14 @@ internal sealed class PayloadScanner(ScriptDocument script, InstallPlan plan, st
             var path = Resolve(value);
             if (!extensions.Contains(Path.GetExtension(path), StringComparer.OrdinalIgnoreCase) || !File.Exists(path) || new FileInfo(path).Length == 0)
             {
-                throw script.Error(section, key, $"Expected a non-empty file ({string.Join(", ", extensions)}).", "NS312");
+                throw script.Error(section, key,
+                    new("Diagnostic.NonemptyResource", "Expected a non-empty file ({0}).", string.Join(", ", extensions)), "NS312");
             }
             return path;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or NotSupportedException)
         {
-            throw script.Error(section, key, error.Message, "NS313", error);
+            throw script.WrapError(section, key, "NS313", error);
         }
     }
 
@@ -246,7 +250,7 @@ internal sealed class PayloadScanner(ScriptDocument script, InstallPlan plan, st
     {
         if (attributes.HasFlag(FileAttributes.ReparsePoint))
         {
-            throw new InvalidDataException($"Reparse points are not allowed: {file}");
+            throw DiagnosticMessage.InvalidData("Diagnostic.ReparsePoint", "Reparse points are not allowed: {0}", file);
         }
     }
 }

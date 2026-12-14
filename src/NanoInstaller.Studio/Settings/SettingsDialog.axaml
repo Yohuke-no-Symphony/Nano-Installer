@@ -21,7 +21,7 @@
       <TextBlock Text="{Binding Labels.ProjectDirectory}"/>
       <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
         <TextBox Text="{Binding Directory,Mode=TwoWay}" VerticalContentAlignment="Center"/>
-        <Button Grid.Column="1" Command="{Binding BrowseCommand}" ToolTip.Tip="{Binding Labels.Open}">
+        <Button Grid.Column="1" Command="{Binding BrowseCommand}" ToolTip.Tip="{Binding Labels.BrowseFolder}" AutomationProperties.Name="{Binding Labels.BrowseFolder}">
           <icons:MaterialIcon Kind="FolderOpenOutline" Width="18" Height="18"/>
         </Button>
       </Grid>

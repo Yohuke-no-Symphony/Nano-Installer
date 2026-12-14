@@ -38,14 +38,14 @@ public sealed class PackageReader : IDisposable
             var length = reader.ReadInt64();
             if (!reader.ReadBytes(8).AsSpan().SequenceEqual("NANOPK01"u8) || length is <= 0 or > INDEX_LIMIT || length > end - 48)
             {
-                throw new InvalidDataException("Missing or unsupported Nano Installer footer.");
+                throw DiagnosticMessage.InvalidData("Diagnostic.Footer", "Missing or unsupported Nano Installer footer.");
             }
             var start = end - 48 - length;
             stream.Position = start;
             var bytes = reader.ReadBytes((int)length);
             if (!SHA256.HashData(bytes).AsSpan().SequenceEqual(digest))
             {
-                throw new InvalidDataException("Index hash mismatch.");
+                throw DiagnosticMessage.InvalidData("Diagnostic.IndexHash", "Index hash mismatch.");
             }
             var index = JsonSerializer.Deserialize(bytes, PackageJson.Default.PackageIndex);
             if (index?.Plan?.SchemaVersion is not (1 or LayoutVocabulary.VERSION) ||
@@ -55,13 +55,13 @@ public sealed class PackageReader : IDisposable
                 index.PayloadOffset < index.RuntimeOffset || index.ApplicationEnd < index.PayloadOffset || index.DataEnd < index.ApplicationEnd ||
                 start - index.DataEnd is < 0 or > 7 || index.Runtime == null || index.Payload == null)
             {
-                throw new InvalidDataException("Invalid package section boundaries.");
+                throw DiagnosticMessage.InvalidData("Diagnostic.PackageBoundaries", "Invalid package section boundaries.");
             }
             foreach (var section in new[] { index.Runtime, index.Payload })
             {
                 if (section.Any(f => f == null || f.Size < 0 || f.Sha256?.Length != 64 || f.Path == null))
                 {
-                    throw new InvalidDataException("Invalid inventory.");
+                    throw DiagnosticMessage.InvalidData("Diagnostic.Inventory", "Invalid inventory.");
                 }
                 PackagePaths.CheckEntries(section.Select(file => file.Path));
             }
@@ -97,23 +97,23 @@ public sealed class PackageReader : IDisposable
         var file = reader.BaseStream;
         if (file.Length < 48)
         {
-            throw new InvalidDataException("Package is too short.");
+            throw DiagnosticMessage.InvalidData("Diagnostic.PackageLength", "Package is too short.");
         }
         if (reader.ReadUInt16() != 0x5a4d)
         {
-            throw new InvalidDataException("Missing executable header.");
+            throw DiagnosticMessage.InvalidData("Diagnostic.MissingHeader", "Missing executable header.");
         }
         file.Position = 60;
         var pe = reader.ReadUInt32();
         file.Position = pe;
         if (reader.ReadUInt32() != 0x4550 || reader.ReadUInt16() != 0x8664)
         {
-            throw new InvalidDataException("A Windows x64 template is required.");
+            throw DiagnosticMessage.InvalidData("Diagnostic.X64Required", "A Windows x64 template is required.");
         }
         file.Position = pe + 24L;
         if (reader.ReadUInt16() != 0x20b)
         {
-            throw new InvalidDataException("Expected PE32+.");
+            throw DiagnosticMessage.InvalidData("Diagnostic.PeFormat", "Expected PE32+.");
         }
         file.Position = pe + 24L + 112 + 4 * 8;
         var offset = reader.ReadUInt32();
@@ -124,7 +124,7 @@ public sealed class PackageReader : IDisposable
         }
         if (offset < 48 || size < 8 || offset % 8 != 0 || (long)offset + size != file.Length)
         {
-            throw new InvalidDataException("Invalid PE certificate table.");
+            throw DiagnosticMessage.InvalidData("Diagnostic.CertificateTable", "Invalid PE certificate table.");
         }
         return offset;
     }
@@ -137,7 +137,8 @@ public sealed class PackageReader : IDisposable
             PackagePaths.RejectLink(root);
             if (Directory.EnumerateFileSystemEntries(root).Any())
             {
-                throw new IOException("Staging directory must be empty.");
+                throw new DiagnosticMessage("Diagnostic.StagingDirectory", "Staging directory must be empty.")
+                    .CreateException(text => new IOException(text));
             }
         }
         stream.Position = start;
@@ -162,14 +163,14 @@ public sealed class PackageReader : IDisposable
                     {
                         if (stream.Position > end - 8)
                         {
-                            throw new InvalidDataException("Truncated section.");
+                            throw DiagnosticMessage.InvalidData("Diagnostic.TruncatedSection", "Truncated section.");
                         }
                         available = reader.ReadInt32();
                         var length = reader.ReadInt32();
                         if (available is <= 0 or > LzmaBlock.CAPACITY || length is <= 0 or > LzmaBlock.ENCODED_LIMIT ||
                             length > end - stream.Position)
                         {
-                            throw new InvalidDataException("Invalid LZMA2 block length.");
+                            throw DiagnosticMessage.InvalidData("Diagnostic.CompressionLength", "Invalid LZMA2 block length.");
                         }
                         stream.ReadExactly(packed.AsSpan(0, length));
                         LzmaBlock.Decode(packed.AsSpan(0, length), raw.AsSpan(0, available));
@@ -185,12 +186,12 @@ public sealed class PackageReader : IDisposable
                 }
                 if (!string.Equals(file.Sha256, Convert.ToHexStringLower(hash.GetHashAndReset()), StringComparison.Ordinal))
                 {
-                    throw new InvalidDataException($"File digest mismatch: {file.Path}");
+                    throw DiagnosticMessage.InvalidData("Diagnostic.FileHash", "File digest mismatch: {0}", file.Path);
                 }
             }
             if (cursor != available || stream.Position != end)
             {
-                throw new InvalidDataException("Section length does not match the inventory.");
+                throw DiagnosticMessage.InvalidData("Diagnostic.SectionLength", "Section length does not match the inventory.");
             }
         }
         finally

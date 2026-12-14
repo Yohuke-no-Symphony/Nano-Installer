@@ -61,26 +61,33 @@ internal sealed class PreviewState
         }
     }
 
-    internal IEnumerable<string> Describe(StudioLabels labels, bool scanned)
+    internal int FileCount => files.Count;
+
+    private static string Summary(StudioLabels labels, bool scanned, int count)
     {
-        var source = scanned ? labels.Pick("Scanned files", "已扫描清单", "検証済みファイル")
-            : labels.Pick("Declared files only", "仅模拟声明的文件", "宣言されたファイルのみ");
-        yield return $"{labels.Preview}  ·  {source}  ·  {files.Count:N0} {labels.Files}";
+        var source = labels.Get(scanned ? "Preview.Scanned" : "Preview.Declared");
+        return $"{labels.Preview}  ·  {source}  ·  {labels.FormatText("Preview.FileCount", count)}";
+    }
+
+    internal IEnumerable<StudioOutputLine> Describe(bool scanned)
+    {
+        var count = FileCount;
+        yield return new("", Message: labels => Summary(labels, scanned, count));
         foreach (var (key, value) in shortcuts)
         {
-            yield return $"[LNK]  {key}  →  {value}";
+            yield return new($"{key}  →  {value}", "Preview.Shortcut");
         }
         foreach (var (key, value) in registry)
         {
-            yield return $"[REG]  {key} = {value}";
+            yield return new($"{key} = {value}", "Group.Registry");
         }
         foreach (var path in directories)
         {
-            yield return $"[DIR]  {path}";
+            yield return new(path, "Preview.Directory");
         }
         foreach (var path in files)
         {
-            yield return $"[FILE]  {path}";
+            yield return new(path, "Preview.File");
         }
     }
 }

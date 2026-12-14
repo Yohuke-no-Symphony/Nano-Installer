@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Input;
@@ -271,6 +272,53 @@ public sealed class PanelDragTests
         }
     }
 
+    /// <summary>Resizing around a fixed center follows the pointer, including when Alt suspends grid snapping.</summary>
+    [AvaloniaTheory]
+    [InlineData("Center")]
+    [InlineData("Stretch")]
+    public async Task CenteredResizeFollowsThePointerAndRespectsAlt(string alignment)
+    {
+        using var model = DesignerEditingTests.Project();
+        model.Source = model.Source.Replace("Type=Canvas", "Type=Grid").Replace("Width=848", "Width=688")
+            .Replace("Width=128", $"Width=128\nHorizontalAlignment={alignment}\nVerticalAlignment={alignment}");
+        model.SnapGrid = true;
+        model.Zoom = .75;
+        var window = CreateWindow(model);
+        try
+        {
+            var before = model.Source;
+            var details = await RenderedAsync(window, model, "Details");
+            model.Select("Controls.Details");
+            Flush(window);
+            var overlay = window.GetVisualDescendants().OfType<DesignerOverlay>().Single();
+            var start = details.TranslatePoint(new Point(details.Bounds.Width, details.Bounds.Height), window)!.Value;
+            var target = start + new Point(15, 15);
+            Assert.Equal((1, 1), overlay.HitHandle(window.TranslatePoint(start, overlay)!.Value));
+            window.MouseDown(start, MouseButton.Left);
+            window.MouseMove(target, RawInputModifiers.LeftMouseButton);
+            var snapped = overlay.PreviewBounds!.Value;
+            Assert.Equal(170, snapped.Width);
+            window.KeyPress(Key.LeftAlt, RawInputModifiers.Alt, PhysicalKey.AltLeft, null);
+            var free = overlay.PreviewBounds!.Value;
+            Assert.Equal(168, free.Width);
+            Assert.Equal(80, free.Height);
+            Assert.Equal(snapped.Center, free.Center);
+            window.MouseUp(target, MouseButton.Left, RawInputModifiers.Alt);
+            window.KeyRelease(Key.LeftAlt, RawInputModifiers.None, PhysicalKey.AltLeft, null);
+            Assert.Equal("168", model.Script!.Get("Controls.Details", "Width"));
+            Assert.Equal("80", model.Script.Get("Controls.Details", "Height"));
+            var updated = await RenderedAsync(window, model, "Details", details);
+            var handle = updated.TranslatePoint(new Point(updated.Bounds.Width, updated.Bounds.Height), window)!.Value;
+            Assert.Equal(target, handle);
+            model.UndoCommand.Execute(null);
+            Assert.Equal(before, model.Source);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     /// <summary>Cross-container drops use layout coordinates and keep descendants within the intended scope.</summary>
     [AvaloniaFact]
     public async Task DesignerDragReparentsIntoStackAndPreservesScope()
@@ -286,7 +334,45 @@ public sealed class PanelDragTests
             Assert.Equal("Card", model.Script!.Get("Controls.Details", "Parent"));
             Assert.Equal("Welcome", model.Script.Get("Controls.Details", "Page"));
             Assert.Null(model.Script.Find("Controls.Details", "X"));
+            Assert.Equal("Center", model.Script.Get("Controls.Details", "HorizontalAlignment"));
+            Assert.Null(model.Script.Find("Controls.Details", "VerticalAlignment"));
             Assert.NotNull(model.CreatePreview(design: true));
+            model.UndoCommand.Execute(null);
+            Assert.Equal(before, model.Source);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
+    /// <summary>Toolbox drops use local grid coordinates even on a canvas with padding.</summary>
+    [AvaloniaFact]
+    public async Task DesignerToolboxSnapsInContentCoordinatesAndSupportsAlt()
+    {
+        using var model = DesignerEditingTests.Project();
+        model.Source = model.Source.Replace("Type=Canvas", "Type=Canvas\nPadding=13");
+        model.SnapGrid = true;
+        model.Zoom = .75;
+        var window = CreateWindow(model);
+        try
+        {
+            var before = model.Source;
+            var button = window.GetVisualDescendants().OfType<Button>().Single(item => item.DataContext as string == "Button");
+            var wrapper = await RenderedAsync(window, model, "Canvas");
+            var start = Center(window, button);
+            var canvas = Assert.IsType<Canvas>(Assert.IsType<Border>(wrapper).Child);
+            var target = canvas.TranslatePoint(new Point(277, 221), window)!.Value;
+            Drag(window, start, target);
+            Assert.Equal("280", model.Script!.Get("Controls.Button1", "X"));
+            Assert.Equal("224", model.Script.Get("Controls.Button1", "Y"));
+            model.UndoCommand.Execute(null);
+            Assert.Equal(before, model.Source);
+            window.MouseDown(start, MouseButton.Left, RawInputModifiers.Alt);
+            window.MouseMove(target, RawInputModifiers.LeftMouseButton | RawInputModifiers.Alt);
+            window.MouseUp(target, MouseButton.Left, RawInputModifiers.Alt);
+            Assert.Equal("277", model.Script!.Get("Controls.Button1", "X"));
+            Assert.Equal("221", model.Script.Get("Controls.Button1", "Y"));
             model.UndoCommand.Execute(null);
             Assert.Equal(before, model.Source);
         }
@@ -362,6 +448,51 @@ public sealed class PanelDragTests
         }
     }
 
+    /// <summary>Alt bypasses snapping without moving the pointer or changing the saved toggles.</summary>
+    [AvaloniaFact]
+    public async Task DesignerAltRecomputesAndReleasesAtThePreviewedPosition()
+    {
+        using var model = DesignerEditingTests.Project();
+        model.Zoom = 1;
+        var window = CreateWindow(model);
+        try
+        {
+            var before = model.Source;
+            var details = await RenderedAsync(window, model, "Details");
+            var overlay = window.GetVisualDescendants().OfType<DesignerOverlay>().Single();
+            var tools = window.GetVisualDescendants().OfType<SnapTools>().Single();
+            var grid = tools.FindControl<ToggleButton>("GridToggle")!;
+            var button = Center(window, grid);
+            Drag(window, button, button);
+            Assert.True(model.SnapGrid);
+            Assert.Equal(before, model.Source);
+            var start = Center(window, details);
+            var target = start + new Point(20, 20);
+            window.MouseDown(start, MouseButton.Left);
+            window.MouseMove(target, RawInputModifiers.LeftMouseButton);
+            var snapped = overlay.PreviewBounds!.Value;
+            window.KeyPress(Key.LeftAlt, RawInputModifiers.Alt, PhysicalKey.AltLeft, null);
+            var free = overlay.PreviewBounds!.Value;
+            Assert.Equal(3, snapped.X - free.X);
+            Assert.Equal(-1, snapped.Y - free.Y);
+            window.KeyRelease(Key.LeftAlt, RawInputModifiers.None, PhysicalKey.AltLeft, null);
+            Assert.Equal(snapped, overlay.PreviewBounds);
+            window.KeyPress(Key.RightAlt, RawInputModifiers.Alt, PhysicalKey.AltRight, null);
+            window.MouseUp(target, MouseButton.Left, RawInputModifiers.Alt);
+            window.KeyRelease(Key.RightAlt, RawInputModifiers.None, PhysicalKey.AltRight, null);
+            Assert.Null(overlay.PreviewBounds);
+            Assert.Equal("285", model.Script!.Get("Controls.Details", "X"));
+            Assert.Equal("145", model.Script.Get("Controls.Details", "Y"));
+            Assert.True(model.SnapGrid);
+            model.UndoCommand.Execute(null);
+            Assert.Equal(before, model.Source);
+        }
+        finally
+        {
+            window.Close();
+        }
+    }
+
     /// <summary>A grid cell drop uses its actual tracks, including wrapped panel padding.</summary>
     [AvaloniaFact]
     public async Task DesignerDragAcrossGridTracksWritesOnlyRowAndColumn()
@@ -380,6 +511,8 @@ public sealed class PanelDragTests
             Assert.Equal("1", model.Script.Get("Controls.Details", "Row"));
             Assert.Null(model.Script.Find("Controls.Details", "X"));
             Assert.Null(model.Script.Find("Controls.Details", "Y"));
+            Assert.Equal("Center", model.Script.Get("Controls.Details", "HorizontalAlignment"));
+            Assert.Equal("Center", model.Script.Get("Controls.Details", "VerticalAlignment"));
             model.UndoCommand.Execute(null);
             Assert.Equal(before, model.Source);
         }

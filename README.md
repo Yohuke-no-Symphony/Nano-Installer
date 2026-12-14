@@ -20,6 +20,8 @@ Open a recent project from the welcome screen or choose **File → New project**
 - The designer theme selector affects the canvas and preview window only. **Use project theme** reads `Mode` in `[Theme]`. Edit the project theme to change the shipped wizard.
 - Drag a panel header within the main window. Drop in the center to group tabs or at an edge to split a pane. Reopen hidden tools from **Window**. Studio remembers the layout. Choose **Window → Reset layout** to restore the defaults.
 - Click a toolbox control to insert it or drag it onto the canvas. Press Esc to cancel a drag or undo the change after dropping. The toolbox adjusts its column count to the panel width.
+- Search **Project** by identifier or control type. Right-click a row to add or remove items. Drag above or below a row to reorder, or onto a page or container to move a control and its children. Page sorting preserves explicit navigation. Run **Validate** after changing the page order to check the flow.
+- Use the three designer buttons to snap to the parent’s edges and center, align with nearby controls, or snap to an 8-unit grid. The first two start enabled. Hold Alt (Option on macOS) to suspend snapping during a drag or resize.
 
 Preferences, layout and recent projects are stored in `settings.json`, `workspace.json` and `recent-projects.json` under `NanoInstaller/Studio` in the local application data directory.
 

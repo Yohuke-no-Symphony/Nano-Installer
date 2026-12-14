@@ -2,6 +2,7 @@
              xmlns:s="using:NanoInstaller.Studio" x:Class="NanoInstaller.Studio.FieldEditor"
              x:DataType="s:StudioViewModel">
   <UserControl.Resources>
+    <s:SectionIdConverter x:Key="SectionId"/>
     <ControlTheme x:Key="FieldGroupHeader" TargetType="ToggleButton">
       <Setter Property="HorizontalAlignment" Value="Stretch"/>
       <Setter Property="MinHeight" Value="28"/>
@@ -34,17 +35,17 @@
       <Grid Classes="fieldRow" RowDefinitions="Auto,Auto" ColumnDefinitions="Auto,*,Auto">
         <Panel Classes="fieldValue">
           <TextBox Text="{Binding Value,Mode=TwoWay}" IsVisible="{Binding !HasChoices}" CornerRadius="6"
-                   MinHeight="34" Padding="9,5" VerticalContentAlignment="Center" AutomationProperties.Name="{Binding Key}"/>
-          <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding Value,Mode=TwoWay}" IsVisible="{Binding HasChoices}"
-                    HorizontalAlignment="Stretch" CornerRadius="6" AutomationProperties.Name="{Binding Key}"/>
+                   MinHeight="34" Padding="9,5" VerticalContentAlignment="Center" AutomationProperties.Name="{Binding DisplayName}"/>
+          <ComboBox ItemsSource="{Binding Options}" SelectedItem="{Binding SelectedChoice,Mode=TwoWay}" IsVisible="{Binding HasChoices}"
+                    HorizontalAlignment="Stretch" CornerRadius="6" AutomationProperties.Name="{Binding DisplayName}"/>
         </Panel>
-        <TextBlock Grid.Row="0" Grid.Column="0" Classes="fieldKey" Text="{Binding Key}" Foreground="{DynamicResource StudioMuted}"
+        <TextBlock Grid.Row="0" Grid.Column="0" Classes="fieldKey" Text="{Binding DisplayName}" Foreground="{DynamicResource StudioMuted}"
                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Key}"/>
         <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
-          <Button Command="{Binding BrowseFile}" IsVisible="{Binding CanBrowseFile}" Padding="6,3">
+          <Button Command="{Binding BrowseFile}" ToolTip.Tip="{Binding Labels.BrowseFile}" AutomationProperties.Name="{Binding Labels.BrowseFile}" IsVisible="{Binding CanBrowseFile}" Padding="6,3">
             <PathIcon Width="13" Height="13" Data="M4,1 L14,1 L20,7 L20,23 L4,23 Z M6,3 L6,21 L18,21 L18,9 L12,9 L12,3 Z M14,4 L14,7 L17,7 Z"/>
           </Button>
-          <Button Command="{Binding BrowseFolder}" IsVisible="{Binding CanBrowseFolder}" Padding="6,3">
+          <Button Command="{Binding BrowseFolder}" ToolTip.Tip="{Binding Labels.BrowseFolder}" AutomationProperties.Name="{Binding Labels.BrowseFolder}" IsVisible="{Binding CanBrowseFolder}" Padding="6,3">
             <PathIcon Width="15" Height="13" Data="M1,3 L10,3 L13,6 L23,6 L23,21 L1,21 Z M3,8 L3,19 L21,19 L21,8 Z"/>
           </Button>
           <Button Command="{Binding Follow}" IsVisible="{Binding CanFollow}" Padding="6,3"
@@ -52,7 +53,7 @@
                   Foreground="{DynamicResource StudioAccentText}" Background="Transparent" BorderThickness="0">
             <PathIcon Width="13" Height="13" Data="M13 2H22V11H20V5.4L10 15.4L8.6 14L18.6 4H13Z M3 5H10V7H5V19H17V14H19V21H3Z"/>
           </Button>
-          <Button Command="{Binding Navigate}" Background="Transparent" Padding="6,0"
+          <Button Command="{Binding Navigate}" ToolTip.Tip="{Binding Labels.Locate}" AutomationProperties.Name="{Binding Labels.Locate}" Background="Transparent" Padding="6,0"
                   Foreground="{DynamicResource StudioAccentText}" BorderThickness="0" Content="&lt;/&gt;" FontSize="11"/>
         </StackPanel>
       </Grid>
@@ -104,7 +105,7 @@
       <ListBox Grid.Row="1" ItemsSource="{Binding Children}" Background="Transparent" BorderThickness="0">
         <ListBox.ItemTemplate>
           <DataTemplate x:DataType="x:String">
-            <Button Content="{Binding}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+            <Button Content="{Binding Converter={StaticResource SectionId}}" ToolTip.Tip="{Binding}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
                     Command="{Binding $parent[s:FieldEditor].((s:StudioViewModel)DataContext).SelectCommand}" CommandParameter="{Binding}"
                     Background="{DynamicResource StudioBackground}" BorderThickness="0"/>
           </DataTemplate>

@@ -102,6 +102,7 @@ function Invoke-NanoPublish
             $studio = if ($windows) { "$output/NanoInstaller" } else { "$output/Nano Installer Studio.app/Contents/MacOS" }
             [IO.Directory]::CreateDirectory((Split-Path $studio)) | Out-Null
             [IO.Directory]::Move("$build/Studio", $studio)
+            Assert-NanoLocalization $studio
             if ($Templates) { Copy-Item -LiteralPath $Templates -Destination "$studio/templates/win-x64" -Recurse }
             if ($windows)
             {

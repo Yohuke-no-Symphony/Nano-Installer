@@ -51,11 +51,12 @@ internal static class ProjectSchema
         var group = parts[0];
         if (!fields.TryGetValue(group, out var allowed))
         {
-            throw script.Error(section, null, "Unknown section.", "NS220");
+            throw script.Error(section, null, new("Diagnostic.UnknownSection", "Unknown section."), "NS220");
         }
         if (plan.SchemaVersion == 1 && group.ToUpperInvariant() is "STYLES" or "WINDOW")
         {
-            throw script.Error(section, null, "Declare [Layout] Version=2 to use this section.");
+            throw script.Error(section, null,
+                new("Diagnostic.SectionLayoutVersion", "Declare [Layout] Version=2 to use this section."));
         }
         foreach (var key in script.GetValues(section).Keys)
         {
@@ -66,11 +67,12 @@ internal static class ProjectSchema
             if (plan.SchemaVersion == 1 && legacyKeys.TryGetValue(group, out var keys) &&
                 !keys.Contains(name[0], StringComparer.OrdinalIgnoreCase))
             {
-                throw script.Error(section, key, "Declare [Layout] Version=2 to use this property.", "NS221");
+                throw script.Error(section, key,
+                    new("Diagnostic.PropertyLayoutVersion", "Declare [Layout] Version=2 to use this property."), "NS221");
             }
             if (!allowed.Contains(key, StringComparer.OrdinalIgnoreCase) && !localized)
             {
-                throw script.Error(section, key, "Unknown property.", "NS221");
+                throw script.Error(section, key, new("Diagnostic.UnknownProperty", "Unknown property."), "NS221");
             }
         }
         if (parts.Length == 1)
@@ -86,7 +88,7 @@ internal static class ProjectSchema
                 "UNINSTALL" => plan.Uninstall,
                 "OUTPUT" => plan.Output,
                 "SIGNING" => plan.Signing,
-                _ => throw script.Error(section, null, $"Expected [{group}.Id].", "NS222")
+                _ => throw script.Error(section, null, new("Diagnostic.SectionId", "Expected [{0}.Id].", group), "NS222")
             };
         }
         List<PlanItem> destination = group.ToUpperInvariant() switch
@@ -101,7 +103,7 @@ internal static class ProjectSchema
             "SHORTCUTS" => plan.Shortcuts,
             "REGISTRY" => plan.Registry,
             "ACTIONS" => plan.Actions,
-            _ => throw script.Error(section, null, $"Expected [{group}].", "NS223")
+            _ => throw script.Error(section, null, new("Diagnostic.SingleSection", "Expected [{0}].", group), "NS223")
         };
         var item = new PlanItem(parts[1], new(StringComparer.OrdinalIgnoreCase));
         destination.Add(item);

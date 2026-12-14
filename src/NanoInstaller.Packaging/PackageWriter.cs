@@ -27,7 +27,7 @@ internal static class PackageWriter
             var bytes = JsonSerializer.SerializeToUtf8Bytes(index, PackageJson.Default.PackageIndex);
             if (bytes.Length > PackageReader.INDEX_LIMIT)
             {
-                throw new InvalidDataException("Package index exceeds 64 MiB.");
+                throw DiagnosticMessage.InvalidData("Diagnostic.IndexLimit", "Package index exceeds 64 MiB.");
             }
             while ((stream.Position + bytes.Length) % 8 != 0)
             {

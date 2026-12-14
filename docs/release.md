@@ -32,6 +32,12 @@ pwsh -NoProfile -File ./release.ps1 -Tag rel/beta/1.2.3.4 -Templates ./transfer/
 
 Mac 输出包含 `Nano Installer Studio.app`、对应架构的 `NanoInstaller-1.2.3-beta.4-osx-arm64.dmg` 或 `…-osx-x64.dmg`，以及独立清单。默认 `-SigningIdentity '-'` 使用临时签名。公开分发前需单独准备正式签名、公证与验收。脚本不会下载证书或上传文件。
 
+### Studio 界面语言
+
+语言文件位于 `src/NanoInstaller.Studio/I18n/Languages/`。新增语言时复制 `en-US.json`，以区域标识符命名文件，更新 `LanguageID`、`LanguageName` 和 `Strings`，保留翻译键与格式占位符。Studio 启动时读取语言文件，缺少的翻译逐项回退到英语。工程标识符、源码和安装向导自身的语言由工程控制。
+
+Windows 套件将文件放在 `NanoInstaller/i18n/`，macOS 放在 `Nano Installer Studio.app/Contents/MacOS/i18n/`。发布脚本在封装前检查英语、简体中文和日语是否齐全，并校验所有语言包的区域标识符、重复键、翻译键集合和占位符。语言文件随其余资源一起计入发布清单。
+
 ### 版本规则
 
 - `rel/beta/x.y.z.n` 显示为 `x.y.z-beta.n`，`rel/stable/x.y.z.n` 显示为 `x.y.z`。每一段范围为 0 至 65534，禁止多余的前导零。

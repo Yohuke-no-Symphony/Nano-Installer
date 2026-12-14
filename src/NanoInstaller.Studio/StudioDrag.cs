@@ -31,105 +31,43 @@ internal static class StudioDrag
             return;
         }
         var item = FindItem(host, source);
-        var key = item?.DataContext switch
-        {
-            string type when host is not ListBox && model.Toolbox.Contains(type) => type,
-            StudioNode node when node.Section.Contains('.') && ProjectOutline.Group(node.Section) is "Controls" or "Pages" => node.Section,
-            _ => null
-        };
-        if (key is null || item is null)
+        if (item?.DataContext is not string key || !model.Toolbox.Contains(key))
         {
             return;
         }
 
         e.Handled = true;
-        if (host is ListBox)
-        {
-            host.Focus();
-        }
-        var toolbox = host is not ListBox;
         var cursor = host.Cursor;
         Cursor? dragCursor = null;
         DesignSurface? highlighted = null;
         var gesture = new StudioGesture(host, model, root, e.Pointer, e.GetPosition(root))
         {
-            Moved = point =>
+            Moved = (point, modifiers) =>
             {
-                if (toolbox && !model.IsDesigner)
+                if (!model.IsDesigner)
                 {
                     model.Mode = 1;
                 }
-                var hit = root.InputHitTest(point) as Visual;
-                if (toolbox)
+                var target = SurfaceAt(root.InputHitTest(point) as Visual, model);
+                if (target != highlighted)
                 {
-                    var target = SurfaceAt(hit, model);
-                    if (target != highlighted)
-                    {
-                        highlighted?.Highlight(false);
-                        highlighted = target;
-                        highlighted?.Highlight(true);
-                    }
-                    target?.ShowPlacement(root, point, key);
-                    host.Cursor = target is null ? Cursor.Default : dragCursor ??= new(StandardCursorType.DragCopy);
+                    highlighted?.Highlight(false);
+                    highlighted = target;
+                    highlighted?.Highlight(true);
                 }
-                else
-                {
-                    host.Cursor = FindItem(host, hit) is null ? Cursor.Default : dragCursor ??= new(StandardCursorType.DragMove);
-                }
+                target?.ShowPlacement(root, point, key, modifiers);
+                host.Cursor = target is null ? Cursor.Default : dragCursor ??= new(StandardCursorType.DragCopy);
             },
-            Released = (point, dragged) =>
+            Released = (point, dragged, modifiers) =>
             {
                 var hit = root.InputHitTest(point) as Visual;
-                var target = FindItem(host, hit);
-                if (!dragged)
+                if (dragged)
                 {
-                    if (target == item)
-                    {
-                        if (toolbox)
-                        {
-                            Insert(model, key);
-                        }
-                        else
-                        {
-                            model.Select(key);
-                        }
-                    }
-                    return;
+                    SurfaceAt(hit, model)?.Place(root, point, key, modifiers);
                 }
-                if (toolbox)
+                else if (FindItem(host, hit) == item)
                 {
-                    SurfaceAt(hit, model)?.Place(root, point, key);
-                }
-                else if (target?.DataContext is StudioNode node)
-                {
-                    if (ProjectOutline.Group(key) == "Controls" && model.Script is { } script)
-                    {
-                        if (ProjectOutline.Group(node.Section) == "Pages" && node.Section.Contains('.'))
-                        {
-                            model.Designer.Move(key, new("", ProjectOutline.Id(node.Section)));
-                        }
-                        else if (node.ControlType == "PageHost")
-                        {
-                            model.Designer.Move(key, new("", model.PageId));
-                        }
-                        else if (node.ControlType != null && DesignerHierarchy.IsContainer(script, node.Section) &&
-                            root.TranslatePoint(point, target) is { } local && local.Y > target.Bounds.Height * .25 && local.Y < target.Bounds.Height * .75)
-                        {
-                            model.Designer.Move(key, new(ProjectOutline.Id(node.Section), script.Get(node.Section, "Page"), 12, 12));
-                        }
-                        else if (node.ControlType != null && !DesignerTarget.Current(script, node.Section).IsSameParent(script, key))
-                        {
-                            model.Designer.Move(key, DesignerTarget.Current(script, node.Section) with { Before = node.Section });
-                        }
-                        else
-                        {
-                            model.MoveBefore(key, node.Section);
-                        }
-                    }
-                    else
-                    {
-                        model.MoveBefore(key, node.Section);
-                    }
+                    Insert(model, key);
                 }
             },
             Reset = () =>
@@ -148,8 +86,7 @@ internal static class StudioDrag
         {
             return null;
         }
-        return hit.GetSelfAndVisualAncestors().OfType<Control>()
-            .FirstOrDefault(candidate => host is ListBox ? candidate is ListBoxItem : candidate is Button);
+        return hit.GetSelfAndVisualAncestors().OfType<Button>().FirstOrDefault();
     }
 
     private static DesignSurface? SurfaceAt(Visual? hit, StudioViewModel model)

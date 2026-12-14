@@ -13,12 +13,13 @@ internal sealed class LayoutTemplateStore(string directory)
     {
         if (WindowsPath.Relative(name).Contains('/') || name.StartsWith('.'))
         {
-            throw new InvalidDataException(name);
+            throw DiagnosticMessage.InvalidData("Error.InvalidTemplate", "{0}", name);
         }
         var target = Path.Combine(directory, name);
         if (Directory.Exists(target))
         {
-            throw new IOException($"'{name}' already exists.");
+            throw new DiagnosticMessage("Error.TemplateExists", "'{0}' already exists.", name)
+                .CreateException(text => new IOException(text));
         }
         var layout = ProjectTemplates.ReadLayout(source, baseDirectory);
         var document = MakeProject(layout.Plan, "branding");
@@ -57,7 +58,7 @@ internal sealed class LayoutTemplateStore(string directory)
     {
         if (layout.SchemaVersion != LayoutVocabulary.VERSION)
         {
-            throw new InvalidDataException("Convert this project to an editable layout first.");
+            throw DiagnosticMessage.InvalidData("Error.ConvertFirst", "Convert this project to an editable layout first.");
         }
         var baseline = ScriptDocument.Parse(File.ReadAllText(ProjectTemplates.Resolve("Modern")));
         var builder = new StringBuilder();

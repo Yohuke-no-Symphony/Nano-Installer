@@ -46,12 +46,17 @@ public sealed partial class StudioWindow : Window
             PickOutput = OutputAsync,
             SettingsAction = SettingsAsync,
             ChooseThemeAction = ChooseTheme,
+            SaveSnapPreferences = SaveSettings,
             PanelAction = id => dock?.ShowPanel(id),
             ResetLayoutAction = () => dock?.ResetLayout(),
             QuitAction = Close
         };
         DataContext = model;
         ApplySettings(settings.Load(), false);
+        foreach (var diagnostic in model.Labels.Catalog.Diagnostics)
+        {
+            System.Diagnostics.Trace.TraceWarning(diagnostic);
+        }
         model.Preview += ShowPreview;
         chrome = new(this, this.FindControl<StudioTitleBar>("TitleBar")!);
         host = this.FindControl<ContentControl>("WorkspaceHost")!;
@@ -85,18 +90,24 @@ public sealed partial class StudioWindow : Window
     private void ApplySettings(StudioPreferences value, bool persist)
     {
         model.ApplyPreferences(value);
+        FrameworkMenuResources.Apply(Application.Current!.Resources, model.Labels);
         Application.Current!.RequestedThemeVariant = model.Preferences.Variant;
         if (persist)
         {
-            try
-            {
-                settings.Save(model.Preferences);
-                model.Alert = "";
-            }
-            catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-            {
-                model.Alert = error.Message;
-            }
+            SaveSettings(model.Preferences);
+        }
+    }
+
+    private void SaveSettings(StudioPreferences preferences)
+    {
+        try
+        {
+            settings.Save(preferences);
+            model.Alert = "";
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            model.Alert = model.Labels.Describe(error);
         }
     }
 
@@ -146,7 +157,7 @@ public sealed partial class StudioWindow : Window
         }
         catch (Exception error)
         {
-            model.Alert = error.Message;
+            model.Alert = model.Labels.Describe(error);
             welcome.Refresh();
         }
         finally
@@ -245,7 +256,7 @@ public sealed partial class StudioWindow : Window
         }
         catch (Exception error)
         {
-            model.Alert = error.Message;
+            model.Alert = model.Labels.Describe(error);
             return false;
         }
     }
@@ -313,7 +324,7 @@ public sealed partial class StudioWindow : Window
         }
         catch (Exception error)
         {
-            model.Alert = error.Message;
+            model.Alert = model.Labels.Describe(error);
         }
     }
 

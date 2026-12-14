@@ -1,5 +1,8 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:s="using:NanoInstaller.Studio" x:Class="NanoInstaller.Studio.OutputPane" x:DataType="s:StudioViewModel">
+  <UserControl.Resources>
+    <s:OutputLineConverter x:Key="OutputText"/>
+  </UserControl.Resources>
   <UserControl.Styles>
     <Style Selector="TabItem">
       <Setter Property="FontSize" Value="13"/>
@@ -21,7 +24,22 @@
           <Button Grid.Column="1" Content="{Binding Labels.Locate}" Command="{Binding LocateErrorCommand}" IsVisible="{Binding CanLocateError}"/>
         </Grid>
       </TabItem>
-      <TabItem Header="{Binding Labels.Output}"><ListBox ItemsSource="{Binding Output}" BorderThickness="0" Background="Transparent"/></TabItem>
+      <TabItem Header="{Binding Labels.Output}">
+        <ListBox ItemsSource="{Binding Output}" BorderThickness="0" Background="Transparent">
+          <ListBox.ItemTemplate>
+            <DataTemplate x:DataType="s:StudioOutputLine">
+              <TextBlock>
+                <TextBlock.Text>
+                  <MultiBinding Converter="{StaticResource OutputText}">
+                    <Binding Path="."/>
+                    <Binding Path="$parent[s:OutputPane].((s:StudioViewModel)DataContext).Labels"/>
+                  </MultiBinding>
+                </TextBlock.Text>
+              </TextBlock>
+            </DataTemplate>
+          </ListBox.ItemTemplate>
+        </ListBox>
+      </TabItem>
       <TabItem Header="{Binding Labels.Files}"><ListBox ItemsSource="{Binding Files}" BorderThickness="0" Background="Transparent"/></TabItem>
       <TabItem Header="{Binding Labels.Stats}"><SelectableTextBlock Text="{Binding Statistics}" TextWrapping="Wrap" Margin="10"/></TabItem>
     </TabControl>

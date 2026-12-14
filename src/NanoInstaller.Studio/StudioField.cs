@@ -13,7 +13,10 @@ internal sealed class StudioField : ObservableObject
     {
         Key = key;
         value = initial;
+        Labels = labels;
+        DisplayName = labels.FieldName(group, key);
         Choices = choices;
+        Options = [.. choices.Select(choice => new StudioChoice(choice, labels.ChoiceName(group, key, choice)))];
         this.commit = commit;
         Navigate = new(navigate);
         var target = (group, key) switch
@@ -23,7 +26,7 @@ internal sealed class StudioField : ObservableObject
             ("Controls", "Style") => "Styles",
             _ => null
         };
-        ReferenceLabel = labels.Pick("Select referenced item", "定位引用项", "参照先を選択");
+        ReferenceLabel = labels.Get("Studio.Follow");
         if (target != null)
         {
             Follow = new(() => select(target + "." + Value));
@@ -38,6 +41,21 @@ internal sealed class StudioField : ObservableObject
             if (await browse(folder) is { } path)
             {
                 Value = path;
+            }
+        }
+    }
+
+    public StudioLabels Labels { get; }
+    public string DisplayName { get; }
+    public StudioChoice[] Options { get; }
+    public StudioChoice? SelectedChoice
+    {
+        get => Options.FirstOrDefault(choice => choice.Value == Value);
+        set
+        {
+            if (value != null)
+            {
+                Value = value.Value;
             }
         }
     }
@@ -71,6 +89,7 @@ internal sealed class StudioField : ObservableObject
         {
             return false;
         }
+        OnPropertyChanged(nameof(SelectedChoice));
         OnPropertyChanged(nameof(CanFollow));
         return true;
     }

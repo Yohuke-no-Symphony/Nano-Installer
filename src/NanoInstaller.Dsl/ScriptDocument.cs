@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.RegularExpressions;
+using NanoInstaller.Core;
 
 namespace NanoInstaller.Dsl;
 
@@ -53,7 +54,9 @@ public sealed partial class ScriptDocument
         ArgumentNullException.ThrowIfNull(value);
         if (!Identifier().IsMatch(section) || !Identifier().IsMatch(key) || value.IndexOfAny(['\r', '\n', '\0']) >= 0)
         {
-            throw new ArgumentException("Expected valid section and key names and a single-line value.");
+            throw new DiagnosticMessage(
+                "Diagnostic.InvalidAssignment", "Expected valid section and key names and a single-line value.")
+                .CreateException(text => new ArgumentException(text));
         }
         var encoded = Encode(value);
         if (Find(section, key) is { } field)
@@ -183,13 +186,15 @@ public sealed partial class ScriptDocument
                 section = line.Section;
                 if (!headers.TryAdd(section, line))
                 {
-                    throw new ScriptException("NS102", line.Line, line.Column, $"Duplicate section [{section}].");
+                    throw new ScriptException("NS102", line.Line, line.Column,
+                        new DiagnosticMessage("Diagnostic.DuplicateSection", "Duplicate section [{0}].", section));
                 }
                 entries.Add(section, new(StringComparer.OrdinalIgnoreCase));
             }
             else if (line.Key is not null && !entries[section].TryAdd(line.Key, line))
             {
-                throw new ScriptException("NS103", line.Line, line.Column, $"Duplicate key '{line.Key}' in [{section}].");
+                throw new ScriptException("NS103", line.Line, line.Column,
+                    new DiagnosticMessage("Diagnostic.DuplicateKey", "Duplicate key '{0}' in [{1}].", line.Key, section));
             }
             lines.Add(line);
             start = end + length;
@@ -202,7 +207,8 @@ public sealed partial class ScriptDocument
         var column = text.Length - trimmed.Length + 1;
         if (text.Contains('\0'))
         {
-            throw new ScriptException("NS100", number, text.IndexOf('\0') + 1, "NUL is not allowed.");
+            throw new ScriptException("NS100", number, text.IndexOf('\0') + 1,
+                new DiagnosticMessage("Diagnostic.NulCharacter", "NUL is not allowed."));
         }
         if (trimmed.Length == 0 || trimmed[0] is ';' or '#')
         {
@@ -215,7 +221,8 @@ public sealed partial class ScriptDocument
             var comment = trimmed[(close + 1)..].TrimStart();
             if (!Identifier().IsMatch(name) || comment.Length > 0 && comment[0] != ';')
             {
-                throw new ScriptException("NS101", number, column, "Expected [Section] or [Section.Id].");
+                throw new ScriptException("NS101", number, column,
+                    new DiagnosticMessage("Diagnostic.SectionHeader", "Expected [Section] or [Section.Id]."));
             }
             return new(text, ending, number, column, name, Comment: comment);
         }
@@ -223,7 +230,8 @@ public sealed partial class ScriptDocument
         var key = equal < 0 ? "" : text[..equal].Trim();
         if (section.Length == 0 || !Identifier().IsMatch(key))
         {
-            throw new ScriptException("NS104", number, column, "Expected Key=Value under a section.");
+            throw new ScriptException("NS104", number, column,
+                new DiagnosticMessage("Diagnostic.Assignment", "Expected Key=Value under a section."));
         }
         var raw = text[(equal + 1)..].TrimStart();
         var offset = text.Length - raw.Length;
@@ -247,7 +255,8 @@ public sealed partial class ScriptDocument
             }
             if (length >= raw.Length)
             {
-                throw new ScriptException("NS105", number, offset + 1, "Unterminated quoted string.");
+                throw new ScriptException("NS105", number, offset + 1,
+                    new DiagnosticMessage("Diagnostic.UnterminatedString", "Unterminated quoted string."));
             }
             length++;
             decoded = buffer.ToString();
@@ -261,7 +270,8 @@ public sealed partial class ScriptDocument
         var suffix = raw[length..].TrimStart();
         if (suffix.Length > 0 && suffix[0] != ';')
         {
-            throw new ScriptException("NS106", number, text.Length - suffix.Length + 1, "Unexpected characters after value.");
+            throw new ScriptException("NS106", number, text.Length - suffix.Length + 1,
+                new DiagnosticMessage("Diagnostic.AfterValue", "Unexpected characters after value."));
         }
         return new(text, ending, number, column, section, key, decoded, offset + 1, length, suffix);
     }

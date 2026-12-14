@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using NanoInstaller.Core;
 
 namespace NanoInstaller.Packaging;
 
@@ -21,7 +22,7 @@ internal static partial class LzmaBlock
             var code = Compress(source, (nuint)raw.Length, dest, ref length, level);
             if (code != 0)
             {
-                throw new InvalidDataException($"LZMA2 compression error {code}.");
+                throw DiagnosticMessage.InvalidData("Diagnostic.CompressionError", "LZMA2 compression error {0}.", code);
             }
         }
         return checked((int)length);
@@ -33,7 +34,7 @@ internal static partial class LzmaBlock
         {
             if (Decompress(source, (nuint)packed.Length, dest, (nuint)raw.Length) != 0)
             {
-                throw new InvalidDataException("Invalid LZMA2 block.");
+                throw DiagnosticMessage.InvalidData("Diagnostic.CompressionBlock", "Invalid LZMA2 block.");
             }
         }
     }

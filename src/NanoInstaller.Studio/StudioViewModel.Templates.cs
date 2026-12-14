@@ -29,7 +29,7 @@ internal sealed partial class StudioViewModel
             InvalidDataException or UnauthorizedAccessException or NotSupportedException or InvalidOperationException)
         {
             Report(error);
-            Alert = error.Message;
+            Alert = Labels.Describe(error);
         }
     }
 }

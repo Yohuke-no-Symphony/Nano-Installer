@@ -21,7 +21,8 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
     private StudioNode? fieldsOwner;
     private string pageId = "Welcome";
     private StudioPreferences preferences = StudioPreferences.Default;
-    private string language = StudioPreferences.Default.EffectiveLanguage;
+    private readonly LocalizationService localization;
+    private StudioLabels activeLabels;
     private int previewMode;
     private bool hasProject;
     private int mode;
@@ -35,7 +36,7 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
     private PreviewInventory? scan;
 
     [ObservableProperty]
-    private ObservableCollection<string> output = [];
+    private ObservableCollection<StudioOutputLine> output = [];
 
     [ObservableProperty]
     private StudioNode[] nodes = [];
@@ -70,8 +71,10 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void Dismiss() => Alert = "";
 
-    internal StudioViewModel(bool startEmpty = false)
+    internal StudioViewModel(bool startEmpty = false, LocalizationService? localization = null)
     {
+        this.localization = localization ?? LocalizationService.Installed;
+        activeLabels = this.localization.Labels(preferences.Language);
         Designer = new(this, document);
         document.Changed += OnDocumentChanged;
         if (!startEmpty)
@@ -117,8 +120,9 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
     internal void ApplyPreferences(StudioPreferences value)
     {
         var old = preferences;
-        preferences = value.Normalize();
-        Language = preferences.EffectiveLanguage;
+        preferences = value.Normalize(localization.Catalog);
+        NotifySnapChanges(old);
+        Language = preferences.Language;
         if (!HasProject || old.Zoom != preferences.Zoom)
         {
             Zoom = preferences.Zoom;
@@ -183,8 +187,8 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
     public bool UsesLayout => ProjectOutline.UsesLayout(Script);
     public bool ShowStates => IsDesigner && UsesLayout;
     public string[] Toolbox => UsesLayout ? [.. LayoutVocabulary.Controls] : ProjectOutline.Controls;
-    public string[] StateNames => [Labels.Pick("Ready", "就绪", "準備完了"), Labels.Pick("Installing", "安装中", "インストール中"),
-        Labels.Pick("Failed", "失败", "失敗"), Labels.Pick("Finished", "完成", "完了")];
+    public string[] StateNames => [Labels.Get("States.Ready"), Labels.Get("States.Installing"),
+        Labels.Get("States.Failed"), Labels.Get("States.Finished")];
 
     private int designState;
     public int DesignState
@@ -223,7 +227,7 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
         }
     }
 
-    public StudioLabels Labels => new(Language);
+    public StudioLabels Labels => activeLabels;
     public bool CanEdit => HasProject && document.CanEditVisually && !Busy;
     public bool CanUndo => document.CanUndo;
     public bool CanRedo => document.CanRedo;
@@ -233,18 +237,19 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
         private set => SetProperty(ref canLocateError, value);
     }
     public bool Idle => !Busy;
-    public string Caption => !HasProject ? "Nano Installer Studio" : $"{(Dirty ? "• " : "")}{Path.GetFileName(projectPath) ?? "Untitled.nsiw"}    —    Nano Installer Studio";
+    public string Caption => !HasProject ? "Nano Installer Studio" : $"{(Dirty ? "• " : "")}{Path.GetFileName(projectPath) ?? Labels.Untitled}    —    Nano Installer Studio";
     public string Product => document.Script?.Get("Setup", "Name", "Nano Installer") ?? "Nano Installer";
     public string Section => Selected?.Section ?? "Setup";
     public string Group => ProjectOutline.Group(Section);
     public string SectionTitle => Labels.Title(Group);
+    public string SectionName => Labels.SectionName(Section);
     public ProjectProperty[] Overview =>
     [
         new(Labels.Name, Script?.Get("Setup", "Id") ?? ""),
-        new(Labels.Pick("Version", "版本", "バージョン"), Script?.Get("Setup", "Version") ?? ""),
-        new(Labels.Pick("Publisher", "发布者", "発行元"), Script?.Get("Setup", "Publisher") ?? ""),
-        new(Labels.Pick("Entry point", "入口程序", "実行ファイル"), Script?.Get("Setup", "EntryPoint") ?? ""),
-        new(Labels.Pick("Target", "目标平台", "対象プラットフォーム"), Script?.Get("Setup", "Architecture", "win-x64") ?? ""),
+        new(Labels.Get("Fields.Version"), Script?.Get("Setup", "Version") ?? ""),
+        new(Labels.Get("Fields.Publisher"), Script?.Get("Setup", "Publisher") ?? ""),
+        new(Labels.Get("Fields.EntryPoint"), Script?.Get("Setup", "EntryPoint") ?? ""),
+        new(Labels.Get("Overview.Target"), Script?.Get("Setup", "Architecture", "win-x64") ?? ""),
         new(Labels.Package, Script?.Get("Output", "FileName") ?? "")
     ];
     public bool IsConfig => Mode == 0;
@@ -259,17 +264,20 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
         !DesignerHierarchy.IsRoot(script, Section) && !(Group == "Controls" && script.Get(Section, "Type") == "PageHost");
     public bool CanMove => Group is "Controls" or "Pages" && CanDelete;
     public string DiagnosticText => !string.IsNullOrEmpty(Diagnostic) ? Diagnostic :
-        $"{Path.GetFileName(projectPath) ?? "Untitled.nsiw"}    ·    {Labels.Parsed}";
-    public string Statistics => $"{Labels.Payload}   {Files.Length:N0}     {plannedBytes / 1048576d:N2} MiB          {Labels.Package}   {(actualBytes > 0 ? $"{actualBytes / 1048576d:N2} MiB" : "—")}";
+        $"{Path.GetFileName(projectPath) ?? Labels.Untitled}    ·    {Labels.Parsed}";
+    public string Statistics => FormatStatistics(Labels, Files.Length, plannedBytes, actualBytes);
 
     public string Language
     {
-        get => language;
+        get => activeLabels.Language;
         set
         {
-            if (value is not null && SetProperty(ref language, value))
+            if (SetProperty(ref activeLabels, localization.Labels(value)))
             {
+                RefreshMessages();
+                fieldsOwner = null;
                 RebuildOutline(Section);
+                OnPropertyChanged(nameof(Caption));
                 OnPropertyChanged(nameof(Labels));
                 OnPropertyChanged(nameof(Overview));
                 OnPropertyChanged(nameof(PreviewThemes));
@@ -367,6 +375,8 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
             Report(error);
             return;
         }
+        currentError = null;
+        validationPassed = false;
         Diagnostic = "";
         CanLocateError = false;
         if (!writingField)
@@ -407,7 +417,7 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
 
     private void RefreshFields(ScriptDocument script, string section, string group)
     {
-        IEnumerable<string> keys = ProjectOutline.Multiple.Contains(section) ? [] : ProjectOutline.Fields(script, section);
+        var keys = ProjectOutline.Multiple.Contains(section) ? [] : ProjectOutline.Fields(script, section).ToArray();
         if (ReferenceEquals(fieldsOwner, selected) && keys.SequenceEqual(Fields.Select(field => field.Key)) &&
             Fields.All(field => field.Choices.SequenceEqual(ProjectOutline.EditorChoices(script, section, field.Key))))
         {
@@ -446,7 +456,7 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
         }
         Designer.Refresh();
         RefreshFields(script, section, group);
-        foreach (var name in new[] { nameof(Section), nameof(SectionTitle), nameof(Group), nameof(CanAdd), nameof(CanDelete), nameof(CanMove), nameof(IsCollection), nameof(Children) })
+        foreach (var name in new[] { nameof(Section), nameof(SectionTitle), nameof(SectionName), nameof(Group), nameof(CanAdd), nameof(CanDelete), nameof(CanMove), nameof(IsCollection), nameof(Children) })
         {
             OnPropertyChanged(name);
         }
@@ -562,6 +572,7 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
         pageId = "Welcome";
         selected = null;
         Nodes = [];
+        OutlineSearch = "";
         Fields = [];
         NewId = "";
         Output = [];
@@ -645,13 +656,15 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    internal void Add()
+    internal void Add() => TryAddEntry(NewId, Report);
+
+    internal bool TryAddEntry(string identifier, Action<Exception> onError)
     {
         if (!(CanAdd || IsCollection) || Script is not { } script || !CanEdit)
         {
-            return;
+            return false;
         }
-        var id = NewId.Trim();
+        var id = identifier.Trim();
         var group = Group;
         if (id.Length == 0)
         {
@@ -664,7 +677,8 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
             {
                 if (script.Find("Variables", id) is not null)
                 {
-                    throw new ArgumentException($"Duplicate variable {id}");
+                    throw new DiagnosticMessage("Error.DuplicateVariable", "Duplicate variable {0}", id)
+                        .CreateException(text => new ArgumentException(text));
                 }
                 document.Set("Variables", id, "build:string:");
             }
@@ -672,7 +686,8 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
             {
                 if (script.Find(section) is not null)
                 {
-                    throw new ArgumentException($"Duplicate section {section}");
+                    throw new DiagnosticMessage("Error.DuplicateSection", "Duplicate section {0}", section)
+                        .CreateException(text => new ArgumentException(text));
                 }
                 var (key, initial) = group switch
                 {
@@ -699,10 +714,12 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
                 Select(section);
             }
             NewId = "";
+            return true;
         }
         catch (Exception error) when (error is ArgumentException or ScriptException)
         {
-            Report(error);
+            onError(error);
+            return false;
         }
     }
 
@@ -746,7 +763,7 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
         if (type == "PageHost" && (target.Page.Length != 0 ||
             ProjectOutline.Items(script, "Controls").Any(item => script.Get(item, "Type") == "PageHost")))
         {
-            Alert = Labels.Pick("A single page host belongs in the shared layout.", "共享布局仅允许一个页面容器。", "共有レイアウトにはページホストを 1 つだけ配置できます。");
+            Alert = Labels.Get("Error.SharedHost");
             return;
         }
         var section = "Controls." + UniqueId(script, "Controls", type);
@@ -802,12 +819,12 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
         if (Group == "Styles" && ProjectOutline.Items(script, "Controls").Any(item =>
             script.Get(item, "Style").Equals(ProjectOutline.Id(section), StringComparison.OrdinalIgnoreCase)))
         {
-            Alert = Labels.Pick("Remove this style from the controls that use it first.", "请先解除控件对该样式的引用。", "先にこのスタイルを使うコントロールの参照を解除してください。");
+            Alert = Labels.Get("Error.StyleUsed");
             return;
         }
         if (remove.Skip(1).Any(item => DesignerHierarchy.IsLocked(script, item) || DesignerHierarchy.IsRoot(script, item) || script.Get(item, "Type") == "PageHost"))
         {
-            Alert = Labels.Pick("This group contains a protected control.", "此组含锁定控件或页面容器，无法删除。", "保護されたコントロールが含まれています。");
+            Alert = Labels.Get("Error.Protected");
             return;
         }
         var affected = new List<string>(remove);
@@ -879,51 +896,6 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
         Select(parent.Length > 0 ? "Controls." + parent : page.Length > 0 ? "Pages." + page : ProjectOutline.Group(section));
     }
 
-    [RelayCommand]
-    private void MoveUp() => MoveBy(-1);
-    [RelayCommand]
-    private void MoveDown() => MoveBy(1);
-
-    private void MoveBy(int direction)
-    {
-        if (Script is not { } script || !CanMove)
-        {
-            return;
-        }
-        var siblings = Siblings(script, Section);
-        var index = siblings.IndexOf(Section);
-        if (index >= 0 && index + direction >= 0 && index + direction < siblings.Count)
-        {
-            MoveBefore(Section, siblings[index + direction]);
-        }
-    }
-
-    private static List<string> Siblings(ScriptDocument script, string section) => ProjectOutline.Items(script, ProjectOutline.Group(section))
-        .Where(item => script.Get(item, "Parent") == script.Get(section, "Parent") && script.Get(item, "Page") == script.Get(section, "Page")).ToList();
-
-    internal void MoveBefore(string section, string target)
-    {
-        if (!Designer.CanMove(section) || Script is not { } script || section == target || ProjectOutline.Group(section) is not ("Controls" or "Pages"))
-        {
-            return;
-        }
-        var siblings = Siblings(script, section);
-        var index = siblings.IndexOf(target);
-        if (index < 0 || !siblings.Remove(section))
-        {
-            return;
-        }
-        siblings.Insert(index, section);
-        document.Modify(copy =>
-        {
-            for (var order = 0; order < siblings.Count; order++)
-            {
-                DesignerHierarchy.SetNumber(copy, siblings[order], "Order", order + 1);
-            }
-        });
-        Select(section);
-    }
-
     internal WizardRequest? CreatePreview(bool design = false)
     {
         try
@@ -939,10 +911,9 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
             var directory = (all ? @"C:\Program Files\" : @"C:\Users\User\AppData\Local\Programs\") + setup.Get("DirectoryName", setup.Get("Name"));
             var options = new WizardOptions(directory, all, bool.Parse(setup.Get("DesktopShortcut", "false")),
                 bool.Parse(setup.Get("LaunchApplication", "true")), bool.Parse(setup.Get("StartMenuShortcut", "true")),
-                Language: setup.Languages.GetValueOrDefault("Default", Language));
+                Language: setup.Languages.GetValueOrDefault("Default"));
             var revision = change;
             var snapshot = scan;
-            var labels = Labels;
             return new(setup, options, IsPreview: true,
                 Resources: input.Resources.ToDictionary(item => item.TargetPath, item => item.SourcePath, StringComparer.OrdinalIgnoreCase),
                 BaseDirectory: DirectoryPath, OpenDefaultLogo: () => AssetLoader.Open(new("avares://NanoInstaller.Studio/Assets/NanoInstaller.png")),
@@ -952,7 +923,7 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
                     {
                         var inventory = snapshot ?? PreviewInventory.FromDeclarations(setup, token);
                         var state = inventory.Simulate(setup, choices, token);
-                        return new ObservableCollection<string>(state.Describe(labels, snapshot is not null));
+                        return new ObservableCollection<StudioOutputLine>(state.Describe(snapshot is not null));
                     }, token);
                     token.ThrowIfCancellationRequested();
                     if (revision == change)
@@ -1013,7 +984,7 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
             var revision = change;
             Output.Clear();
             PanelAction?.Invoke("Output");
-            Output.Add(Labels.Scanning);
+            AddOutput(labels => labels.Scanning);
             BottomTab = 1;
             var (input, entries, total, inventory) = await Task.Run(() =>
             {
@@ -1041,22 +1012,25 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
             plannedBytes = total;
             actualBytes = 0;
             OnPropertyChanged(nameof(Statistics));
-            Output.Add(Statistics);
+            var fileCount = entries.Length;
+            AddOutput(labels => FormatStatistics(labels, fileCount, total, 0));
             if (package)
             {
-                var progress = new Progress<string>(message => Output.Add(message));
-                var path = await Task.Run(() => PackageBuilder.Build(input, outputDirectory!, progress: progress, cancellationToken: cts.Token), cts.Token);
+                var progress = new Progress<DiagnosticMessage>(message => AddOutput(labels => labels.Describe(message)));
+                var path = await Task.Run(() => PackageBuilder.BuildWithDiagnostics(input, outputDirectory!, progress: progress, cancellationToken: cts.Token), cts.Token);
                 actualBytes = new FileInfo(path).Length;
-                Output.Add(path);
+                Output.Add(new(path));
                 OnPropertyChanged(nameof(Statistics));
             }
+            currentError = null;
+            validationPassed = true;
             Diagnostic = Labels.Valid;
             CanLocateError = false;
-            Output.Add(Labels.Valid);
+            AddOutput(labels => labels.Valid);
         }
         catch (OperationCanceledException) when (cts.IsCancellationRequested)
         {
-            Output.Add(Labels.Cancel);
+            AddOutput(labels => labels.Cancel);
         }
         catch (Exception error)
         {
@@ -1072,7 +1046,9 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
 
     internal void Report(Exception error)
     {
-        Diagnostic = error.Message;
+        currentError = error;
+        validationPassed = false;
+        Diagnostic = Labels.Describe(error);
         CanLocateError = error is ScriptException;
         diagnosticLine = (error as ScriptException)?.Line ?? 1;
         diagnosticColumn = (error as ScriptException)?.Column ?? 1;

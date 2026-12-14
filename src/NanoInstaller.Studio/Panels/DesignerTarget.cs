@@ -1,9 +1,25 @@
+using Avalonia.Layout;
 using NanoInstaller.Dsl;
 
 namespace NanoInstaller.Studio;
 
 internal sealed record DesignerTarget(string Parent, string Page, int X = 0, int Y = 0, int Column = 0, int Row = 0, string? Before = null)
 {
+    internal HorizontalAlignment? Horizontal { get; init; }
+    internal VerticalAlignment? Vertical { get; init; }
+
+    internal void ApplyAlignment(ScriptDocument script, string section)
+    {
+        if (Horizontal is { } horizontal)
+        {
+            script.Set(section, "HorizontalAlignment", horizontal.ToString());
+        }
+        if (Vertical is { } vertical)
+        {
+            script.Set(section, "VerticalAlignment", vertical.ToString());
+        }
+    }
+
     internal static DesignerTarget Current(ScriptDocument script, string section)
     {
         return new(script.Get(section, "Parent"), script.Get(section, "Page"), Number("X"), Number("Y"), Number("Column"), Number("Row"));

@@ -27,17 +27,18 @@ internal sealed class ProjectVariables
             var typed = parts.Length > 1 && (runtime || parts[0].Equals("build", StringComparison.OrdinalIgnoreCase));
             if (typed && parts.Length < 3)
             {
-                throw script.Error(SECTION, name, "Expected build:type:default or runtime:type:default.", "NS210");
+                throw script.Error(SECTION, name,
+                    new("Diagnostic.VariableDefinition", "Expected build:type:default or runtime:type:default."), "NS210");
             }
             var type = typed ? parts[1].ToLowerInvariant() : "string";
             if (type is not ("string" or "bool" or "int" or "path"))
             {
-                throw script.Error(SECTION, name, $"Unsupported type '{type}'.", "NS211");
+                throw script.Error(SECTION, name, new("Diagnostic.VariableType", "Unsupported type '{0}'.", type), "NS211");
             }
             if (name.Contains('.') || name.ToUpperInvariant() is "TRUE" or "FALSE" or "SCOPE" or "DIRECTORY" or "LANGUAGE"
                 or "ALLUSERS" or "DESKTOPSHORTCUT" or "STARTMENUSHORTCUT" or "LAUNCHAPPLICATION")
             {
-                throw script.Error(SECTION, name, "Reserved variable name.", "NS212");
+                throw script.Error(SECTION, name, new("Diagnostic.ReservedVariable", "Reserved variable name."), "NS212");
             }
             var initial = typed ? parts[2] : value;
             if (overrides.Remove(name, out var replacement))
@@ -79,21 +80,22 @@ internal sealed class ProjectVariables
             var end = text.IndexOf('}', start + 2);
             if (end < 0)
             {
-                throw script.Error(section, key, "Unclosed variable reference.", "NS213");
+                throw script.Error(section, key, new("Diagnostic.IncompleteVariable", "Unclosed variable reference."), "NS213");
             }
             var name = text[(start + 2)..end];
             if (!definitions.TryGetValue(name, out var definition))
             {
-                throw script.Error(section, key, $"Undefined variable '{name}'.", "NS214");
+                throw script.Error(section, key, new("Diagnostic.UndefinedVariable", "Undefined variable '{0}'.", name), "NS214");
             }
             if (definition.Runtime)
             {
-                throw script.Error(section, key, $"'{name}' is a runtime variable. Use a binding or condition.", "NS215");
+                throw script.Error(section, key,
+                    new("Diagnostic.RuntimeVariable", "'{0}' is a runtime variable. Use a binding or condition.", name), "NS215");
             }
             result.Append(text, offset, start - offset).Append(Resolve(name));
             if (result.Length > MAX_LENGTH)
             {
-                throw script.Error(section, key, "Expanded value is too large.", "NS216");
+                throw script.Error(section, key, new("Diagnostic.ExpandedLength", "Expanded value is too large."), "NS216");
             }
             offset = end + 1;
             start = text.IndexOf("${", offset, StringComparison.Ordinal);
@@ -109,7 +111,8 @@ internal sealed class ProjectVariables
         }
         if (!resolving.Add(name) || resolving.Count > MAX_DEPTH)
         {
-            throw script.Error(SECTION, name, $"Cycle or excessive nesting while resolving '{name}'.", "NS217");
+            throw script.Error(SECTION, name,
+                new("Diagnostic.VariableCycle", "Cycle or excessive nesting while resolving '{0}'.", name), "NS217");
         }
         var (_, type, initial) = definitions[name];
         var value = Expand(initial, SECTION, name);
@@ -122,7 +125,7 @@ internal sealed class ProjectVariables
         };
         if (!valid)
         {
-            throw script.Error(SECTION, name, $"Expected a {type} value.", "NS218");
+            throw script.Error(SECTION, name, new("Diagnostic.VariableValue", "Expected a {0} value.", type), "NS218");
         }
         resolving.Remove(name);
         resolved.Add(name, value);

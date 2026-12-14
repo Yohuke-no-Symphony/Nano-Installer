@@ -8,7 +8,7 @@ internal static class PackagePaths
     {
         if (WindowsPath.Relative(path) != path)
         {
-            throw new InvalidDataException($"Non-canonical path: {path}");
+            throw DiagnosticMessage.InvalidData("Diagnostic.CanonicalPath", "Non-canonical path: {0}", path);
         }
     }
 
@@ -21,14 +21,14 @@ internal static class PackagePaths
             Validate(path);
             if (!names.Add(path) || directories.Contains(path))
             {
-                throw new InvalidDataException($"Conflicting target: {path}");
+                throw DiagnosticMessage.InvalidData("Diagnostic.TargetCollision", "Conflicting target: {0}", path);
             }
             for (var index = path.IndexOf('/'); index >= 0; index = path.IndexOf('/', index + 1))
             {
                 var parent = path[..index];
                 if (names.Contains(parent))
                 {
-                    throw new InvalidDataException($"File is also a directory: {parent}");
+                    throw DiagnosticMessage.InvalidData("Diagnostic.DirectoryFileConflict", "File is also a directory: {0}", parent);
                 }
                 directories.Add(parent);
             }
@@ -39,7 +39,7 @@ internal static class PackagePaths
     {
         if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
         {
-            throw new InvalidDataException($"Links are not supported: {path}");
+            throw DiagnosticMessage.InvalidData("Diagnostic.LinkUnsupported", "Links are not supported: {0}", path);
         }
     }
 

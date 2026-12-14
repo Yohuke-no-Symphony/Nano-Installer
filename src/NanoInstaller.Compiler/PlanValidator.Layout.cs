@@ -19,7 +19,8 @@ internal sealed partial class PlanValidator
             if (plan.Window.TryGetValue(axis, out var value) && plan.Window.TryGetValue("Min" + axis, out var min) &&
                 int.Parse(value, CultureInfo.InvariantCulture) < int.Parse(min, CultureInfo.InvariantCulture))
             {
-                throw script.Error("Window", axis, "The initial size cannot be less than the minimum.");
+                throw script.Error("Window", axis,
+                    new("Diagnostic.WindowMinimum", "The initial size cannot be less than the minimum."));
             }
         }
 
@@ -38,7 +39,7 @@ internal sealed partial class PlanValidator
             Number(section, page.Values, "Order", 0);
             if (page.Get("Next") is { Length: > 0 } next && !pages.ContainsKey(next))
             {
-                throw script.Error(section, "Next", $"Unknown page '{next}'.");
+                throw script.Error(section, "Next", new("Diagnostic.UnknownPage", "Unknown page '{0}'.", next));
             }
         }
         var root = plan.Layout.GetValueOrDefault("Root", "");
@@ -68,18 +69,19 @@ internal sealed partial class PlanValidator
                     var tracks = spec.Split(',', StringSplitOptions.TrimEntries);
                     if (type != "Grid" || tracks.Length > 2048 || !tracks.All(IsTrack))
                     {
-                        throw script.Error(section, field, "Expected Grid tracks such as Auto,*,2*,120.");
+                        throw script.Error(section, field,
+                            new("Diagnostic.GridTracks", "Expected Grid tracks such as Auto,*,2*,120."));
                     }
                 }
             }
             if (fields.TryGetValue("State", out var state) &&
                 state.Split(',', StringSplitOptions.TrimEntries).Any(part => !LayoutVocabulary.States.Contains(part)))
             {
-                throw script.Error(section, "State", "Invalid installation state.");
+                throw script.Error(section, "State", new("Diagnostic.InvalidState", "Invalid installation state."));
             }
             if (fields.TryGetValue("Style", out var style) && !styles.ContainsKey(style))
             {
-                throw script.Error(section, "Style", $"Unknown style '{style}'.");
+                throw script.Error(section, "Style", new("Diagnostic.UnknownStyle", "Unknown style '{0}'.", style));
             }
             CheckStyle(section, fields);
             CheckBinding(section, control);
@@ -89,11 +91,11 @@ internal sealed partial class PlanValidator
             }
             if (control.Get("Action") == "GoTo" && !pages.ContainsKey(control.Get("Target")))
             {
-                throw script.Error(section, "Target", "A GoTo action must reference a page.");
+                throw script.Error(section, "Target", new("Diagnostic.MissingGoToTarget", "A GoTo action must reference a page."));
             }
             if (type != "Button" && fields.ContainsKey("Action"))
             {
-                throw script.Error(section, "Action", "Actions can only be assigned to buttons.");
+                throw script.Error(section, "Action", new("Diagnostic.ButtonAction", "Actions can only be assigned to buttons."));
             }
             if (!design && type == "Button")
             {
@@ -103,15 +105,16 @@ internal sealed partial class PlanValidator
             var pageId = control.Get("Page");
             if (shared ? pageId.Length != 0 : !pages.ContainsKey(pageId))
             {
-                throw script.Error(section, "Page", "Choose either the shared tree or a valid page.");
+                throw script.Error(section, "Page", new("Diagnostic.PageOrShared", "Choose either the shared tree or a valid page."));
             }
             if (control.Get("OnPage") is { Length: > 0 } filter && (!shared || !pages.ContainsKey(filter)))
             {
-                throw script.Error(section, "OnPage", "Only shared controls can filter by an existing page.");
+                throw script.Error(section, "OnPage",
+                    new("Diagnostic.OnPageScope", "Only shared controls can filter by an existing page."));
             }
             if (!shared && type == "PageHost")
             {
-                throw script.Error(section, "Scope", "PageHost belongs in the shared tree.");
+                throw script.Error(section, "Scope", new("Diagnostic.PageHostScope", "PageHost belongs in the shared tree."));
             }
             var node = control;
             var visited = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { node.Id };
@@ -121,12 +124,13 @@ internal sealed partial class PlanValidator
                     !LayoutVocabulary.Containers.Contains(node.Get("Type")) ||
                     !node.Get("Page").Equals(pageId, StringComparison.OrdinalIgnoreCase))
                 {
-                    throw script.Error(section, "Parent", "Expected an acyclic chain of containers in the same scope.");
+                    throw script.Error(section, "Parent",
+                        new("Diagnostic.ScopedHierarchy", "Expected an acyclic chain of containers in the same scope."));
                 }
             }
             if (!design && shared && !node.Id.Equals(root, StringComparison.OrdinalIgnoreCase))
             {
-                throw script.Error(section, "Parent", "Shared controls must descend from Layout.Root.");
+                throw script.Error(section, "Parent", new("Diagnostic.SharedRoot", "Shared controls must descend from Layout.Root."));
             }
         }
 
@@ -143,7 +147,7 @@ internal sealed partial class PlanValidator
         var runtime = plan.VariableTypes.GetValueOrDefault(binding);
         if (item.Get("Action") == "Toggle" && runtime != "bool")
         {
-            throw script.Error(section, "Binding", "Toggle requires a runtime bool variable.");
+            throw script.Error(section, "Binding", new("Diagnostic.ToggleBinding", "Toggle requires a runtime bool variable."));
         }
         if (binding.Length == 0)
         {
@@ -164,7 +168,7 @@ internal sealed partial class PlanValidator
         };
         if (!allowed)
         {
-            throw script.Error(section, "Binding", $"Invalid {type} binding '{binding}'.");
+            throw script.Error(section, "Binding", new("Diagnostic.InvalidBinding", "Invalid {0} binding '{1}'.", type, binding));
         }
     }
 
@@ -190,7 +194,7 @@ internal sealed partial class PlanValidator
                 !int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var n) ||
                 n < (key == "Margin" ? -65534 : 0) || n > 65534))
             {
-                throw script.Error(section, key, "Expected one, two or four valid distances.");
+                throw script.Error(section, key, new("Diagnostic.DistanceList", "Expected one, two or four valid distances."));
             }
         }
         foreach (var key in new[] { "Background", "Foreground", "BorderBrush" })
@@ -198,14 +202,14 @@ internal sealed partial class PlanValidator
             if (fields.TryGetValue(key, out var value) && (value.Length is not (7 or 9) ||
                 value[0] != '#' || !value.Skip(1).All(char.IsAsciiHexDigit)))
             {
-                throw script.Error(section, key, "Expected #RRGGBB or #AARRGGBB.");
+                throw script.Error(section, key, new("Diagnostic.RgbaColor", "Expected #RRGGBB or #AARRGGBB."));
             }
         }
         if (fields.TryGetValue("Opacity", out var opacity) &&
             (!double.TryParse(opacity, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var factor) ||
              !double.IsFinite(factor) || factor is < 0 or > 1))
         {
-            throw script.Error(section, "Opacity", "Expected an opacity from 0 to 1.");
+            throw script.Error(section, "Opacity", new("Diagnostic.Opacity", "Expected an opacity from 0 to 1."));
         }
     }
 

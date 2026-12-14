@@ -41,7 +41,8 @@ internal sealed class PayloadPatterns
     {
         if (required.Count > 0)
         {
-            throw script.Error(section, "Required", "Unmatched patterns: " + string.Join(", ", required.Select(x => x.Pattern)), "NS302");
+            throw script.Error(section, "Required",
+                new("Diagnostic.RequiredPatterns", "Unmatched patterns: {0}", string.Join(", ", required.Select(x => x.Pattern))), "NS302");
         }
     }
 
@@ -82,7 +83,7 @@ internal sealed class PayloadPatterns
             }
             catch (Exception error) when (error is InvalidDataException or NotSupportedException or ArgumentException)
             {
-                throw script.Error(section, key, $"Invalid glob '{original}'.", "NS301", error);
+                throw script.Error(section, key, new("Diagnostic.InvalidGlob", "Invalid glob '{0}'.", original), "NS301", error);
             }
         }
         return result;

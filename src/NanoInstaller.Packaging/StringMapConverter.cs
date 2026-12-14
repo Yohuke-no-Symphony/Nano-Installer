@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using NanoInstaller.Core;
 
 namespace NanoInstaller.Packaging;
 
@@ -19,7 +20,8 @@ public sealed class StringMapConverter : JsonConverter<Dictionary<string, string
             if (reader.TokenType != JsonTokenType.PropertyName || reader.GetString() is not { } key ||
                 !reader.Read() || reader.TokenType != JsonTokenType.String || !values.TryAdd(key, reader.GetString()!))
             {
-                throw new JsonException("Invalid property map.");
+                throw new DiagnosticMessage("Diagnostic.PropertyMap", "Invalid property map.")
+                    .CreateException(text => new JsonException(text));
             }
         }
         return values;

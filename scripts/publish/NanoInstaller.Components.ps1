@@ -8,6 +8,62 @@ function Assert-NanoFile([string] $Path)
     }
 }
 
+function Assert-NanoLocalization([string] $Studio)
+{
+    $folder = Join-Path $Studio 'i18n'
+    $ids = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $encoding = [Text.UTF8Encoding]::new($false, $true)
+    $reference = $null
+    foreach ($id in 'en-US','zh-CN','ja-JP') { Assert-NanoFile "$folder/$id.json" }
+    $files = Get-ChildItem -LiteralPath $folder -File -Filter '*.json' | Sort-Object { $_.Name -cne 'en-US.json' }, Name
+    foreach ($file in $files)
+    {
+        $json = $null
+        try
+        {
+            $json = [Text.Json.JsonDocument]::Parse($encoding.GetString([IO.File]::ReadAllBytes($file.FullName)))
+            $root = $json.RootElement
+            $fields = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+            foreach ($field in $root.EnumerateObject())
+            {
+                if (!$fields.Add($field.Name)) { throw "Duplicate field: $($field.Name)" }
+            }
+            $name = $root.GetProperty('LanguageName').GetString()
+            $id = $root.GetProperty('LanguageID').GetString()
+            if ([string]::IsNullOrWhiteSpace($name) -or [string]::IsNullOrWhiteSpace($id) -or $id -eq 'system' -or
+                $id -cne $file.BaseName -or [Globalization.CultureInfo]::GetCultureInfo($id).Name -cne $id -or !$ids.Add($id))
+            {
+                throw 'Expected a unique culture identifier matching the filename and a non-empty language name.'
+            }
+            $keys = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+            foreach ($entry in $root.GetProperty('Strings').EnumerateObject())
+            {
+                $text = $entry.Value.GetString()
+                if ([string]::IsNullOrWhiteSpace($entry.Name) -or [string]::IsNullOrWhiteSpace($text))
+                {
+                    throw 'Empty translation key or value.'
+                }
+                $slots = @([regex]::Matches($text, '(?<!\{)\{(\d+)(?:[,:][^}]*)?\}') |
+                    ForEach-Object { $_.Groups[1].Value } | Sort-Object)
+                $signature = $slots -join ','
+                $null = [string]::Format([cultureinfo]::InvariantCulture, $text, [object[]]::new($slots.Count))
+                if (!$keys.TryAdd($entry.Name, $signature)) { throw "Duplicate translation: $($entry.Name)" }
+                if ($null -ne $reference -and (!$reference.ContainsKey($entry.Name) -or $reference[$entry.Name] -cne $signature))
+                {
+                    throw "Unexpected key or mismatched format arguments: $($entry.Name)"
+                }
+            }
+            if ($keys.Count -eq 0 -or ($null -ne $reference -and $keys.Count -ne $reference.Count))
+            {
+                throw 'Incomplete translation dictionary.'
+            }
+            if ($null -eq $reference) { $reference = $keys }
+        }
+        catch { throw "Invalid language pack '$($file.FullName)': $($_.Exception.Message)" }
+        finally { if ($null -ne $json) { $json.Dispose() } }
+    }
+}
+
 function Get-NanoInventory([string] $Root)
 {
     if ((Get-Item -LiteralPath $Root -Force).Attributes -band [IO.FileAttributes]::ReparsePoint)

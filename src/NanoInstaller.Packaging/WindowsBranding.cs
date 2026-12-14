@@ -16,7 +16,7 @@ internal static class WindowsBranding
             using var reader = new BinaryReader(input);
             if (reader.ReadUInt32() != 65536 || reader.ReadUInt16() is not (var frames and > 0 and <= 128))
             {
-                throw new InvalidDataException("Expected a Windows ICO file.");
+                throw DiagnosticMessage.InvalidData("Diagnostic.IconFile", "Expected a Windows ICO file.");
             }
             using var group = new MemoryStream();
             using var writer = new BinaryWriter(group);
@@ -30,7 +30,7 @@ internal static class WindowsBranding
                 var size = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(8));
                 if (size is < 1 or > 4194304 || (long)offset + size > input.Length)
                 {
-                    throw new InvalidDataException("Invalid icon frame.");
+                    throw DiagnosticMessage.InvalidData("Diagnostic.IconFrame", "Invalid icon frame.");
                 }
                 input.Position = offset;
                 updater.AddResource(reader.ReadBytes(size), 3, id);

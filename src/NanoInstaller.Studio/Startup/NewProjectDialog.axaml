@@ -36,7 +36,7 @@
         <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
           <StackPanel Spacing="6">
             <TextBlock Text="{Binding Labels.Name}"/>
-            <TextBox x:Name="ApplicationName" Text="{Binding Name,Mode=TwoWay}" PlaceholderText="My App"/>
+            <TextBox x:Name="ApplicationName" Text="{Binding Name,Mode=TwoWay}" PlaceholderText="{Binding Labels.ExampleName}"/>
           </StackPanel>
           <StackPanel Grid.Column="1" Spacing="6">
             <TextBlock Text="{Binding Labels.Id}"/>
