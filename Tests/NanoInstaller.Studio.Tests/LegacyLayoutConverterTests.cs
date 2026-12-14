@@ -1,4 +1,5 @@
 using NanoInstaller.Compiler;
+using NanoInstaller.Core;
 using NanoInstaller.Dsl;
 
 namespace NanoInstaller.Studio.Tests;
@@ -7,6 +8,47 @@ namespace NanoInstaller.Studio.Tests;
 public sealed class LegacyLayoutConverterTests
 {
     private static string Legacy => File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "templates", "Legacy.nsiw"));
+
+    /// <summary>Text bindings and their dependencies still follow selections after conversion and template export.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TextBindingsFollowLegacySelectionsAfterLayoutExport(bool selected)
+    {
+        var source = ScriptDocument.Parse(Legacy);
+        source.Set("Variables", "ShowTools", "runtime:bool:true");
+        source.Set("Computed", "ToolsVisible", "ShowTools");
+        source.Set("Computed", "AllUsers", "false");
+        source.Set("Components.Tools", "Condition", "Computed.ToolsVisible");
+        source.Set("Tasks.Update", "Condition", "Component.Tools");
+        string[] bindings = ["Task.Update", "Component.Tools", "Task.DesktopShortcut", "LaunchApplication",
+            "DesktopShortcut", "StartMenuShortcut", "AllUsers", "AllUsers"];
+        for (var index = 0; index < bindings.Length; index++)
+        {
+            var section = "Controls.Value" + index;
+            source.Set(section, "Page", "Summary");
+            source.Set(section, "Type", "Text");
+            source.Set(section, "Binding", bindings[index]);
+            source.Set(section, "Text.zh-CN", "fallback");
+        }
+        var converted = LegacyLayoutConverter.Convert(source.ToString());
+        Assert.Equal("false", ScriptDocument.Parse(converted).Get("Computed", "AllUsers"));
+        var layout = ProjectTemplates.ReadLayout(converted, AppContext.BaseDirectory);
+        var copy = LayoutTemplateStore.MakeProject(layout.Plan, "assets");
+        var plan = ProjectCompiler.CompileText(copy.ToString(), AppContext.BaseDirectory, scanFiles: false).Plan;
+        var state = new RuntimeState(new(plan), new("App", selected, selected, !selected, selected, "zh-CN",
+            selected ? ["Tools"] : [], ["Update"], null));
+        Assert.Equal("true", plan.Variables["ShowTools"]);
+        Assert.Equal("ShowTools", plan.Computed["ToolsVisible"]);
+        for (var index = 0; index < bindings.Length; index++)
+        {
+            var section = "Controls.Value" + index;
+            Assert.Equal("fallback", copy.Get(section, "Text.zh-CN"));
+            var expected = bindings[index] == "StartMenuShortcut" ? !selected : selected;
+            Assert.Equal(expected.ToString(), state.Get(copy.Get(section, "Binding")));
+        }
+        Assert.Equal(copy.Get("Controls.Value6", "Binding"), copy.Get("Controls.Value7", "Binding"));
+    }
 
     /// <summary>A normal legacy wizard upgrades exactly once and keeps its metadata and translations.</summary>
     [Fact]

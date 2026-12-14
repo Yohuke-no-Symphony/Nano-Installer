@@ -9,6 +9,41 @@ public sealed class QuickStartTests : IDisposable
     private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("Nano quick start ");
     private string Library => Path.Combine(root.FullName, "templates");
 
+    /// <summary>Runtime symbols in a saved layout cannot replace build settings in the new project.</summary>
+    [Fact]
+    public async Task TemplateKeepsRuntimeNamesThatOverlapBuildVariables()
+    {
+        var source = ScriptDocument.Parse(await File.ReadAllTextAsync(ProjectTemplates.Resolve("Modern"),
+            TestContext.Current.CancellationToken));
+        source.Set("Setup", "Version", "2.0.0");
+        source.Set("Setup", "FileVersion", "2.0.0.0");
+        source.Set("Setup", "Tag", "v2.0.0");
+        source.Set("Output", "FileName", "original.exe");
+        source.Set("Files.Application", "Source", "original");
+        source.Remove("Variables", "Payload");
+        string[] names = ["payload", "BuildPayload", "BuildPayload2", "ProductVersion", "FileVersion", "Tag"];
+        foreach (var name in names)
+        {
+            source.Set("Variables", name, "runtime:string:ui-" + name);
+        }
+        source.Set("Computed", "Caption", "join(' ', " + string.Join(", ", names) + ")");
+        source.Set("Controls.ProductName", "Binding", "Computed.Caption");
+        var saved = new LayoutTemplateStore(Library).Save("Custom", source.ToString(), root.FullName);
+        var template = new StudioTemplate("Custom", saved, "en-US", Personal: true);
+        var path = await new NewProjectRequest("Other", "NewId", "Other.exe", root.FullName, "NewPayload",
+            Template: template).CreateAsync();
+        var plan = ProjectCompiler.Compile(path, scanFiles: false).Plan;
+        foreach (var name in names)
+        {
+            Assert.Equal("ui-" + name, plan.Variables[name]);
+        }
+        Assert.Equal("1.0.0", plan.Get("Version"));
+        Assert.Equal("1.0.0.0", plan.Get("FileVersion"));
+        Assert.Equal("v1.0.0", plan.Get("Tag"));
+        Assert.Equal("NewId-1.0.0-win-x64-setup.exe", plan.Output["FileName"]);
+        Assert.Equal("NewPayload", Assert.Single(plan.Files).Get("Source"));
+    }
+
     /// <summary>Every shipped layout can start a project, including a deliberately incomplete canvas.</summary>
     [Fact]
     public async Task BuiltInTemplatesProduceIndependentProjects()

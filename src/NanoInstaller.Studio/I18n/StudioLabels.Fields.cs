@@ -4,7 +4,7 @@ internal sealed partial record StudioLabels
 {
     internal string FieldName(string group, string key)
     {
-        if (group == "Variables")
+        if (ProjectOutline.HasCustomKeys(group))
         {
             return key;
         }
@@ -15,7 +15,7 @@ internal sealed partial record StudioLabels
 
     internal string ChoiceName(string group, string key, string value)
     {
-        if (value.Length == 0 || key is "Parent" or "Page" or "OnPage" or "Root" or "StartPage"
+        if (value.Length == 0 || key == "Root" && group == "Layout" || key is "Parent" or "Page" or "OnPage" or "StartPage"
             or "Next" or "Style" or "Target" or "Component")
         {
             return value;

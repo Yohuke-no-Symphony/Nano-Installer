@@ -196,6 +196,8 @@ Describe 'Nano Installer local release orchestration' {
             $out = Invoke-NanoPublish -RepositoryRoot $Root -TemplatesOnly -OutputDirectory "$Root/transfer"
             $template = Get-Content "$out/win-x64/template.json" -Raw | ConvertFrom-Json
             $template.protocol | Should -Be 2
+            $template.capabilities | Should -Contain 'expressions'
+            $template.capabilities | Should -Contain 'uninstallActions'
             $template.version | Should -Be '1.0.0-dev'
             $template.files.'Bootstrap.exe' | Should -Be (Get-FileHash "$out/win-x64/Bootstrap.exe").Hash
             $script:calls | Where-Object { $_ -like '*NanoInstaller.Studio*' } | Should -BeNullOrEmpty

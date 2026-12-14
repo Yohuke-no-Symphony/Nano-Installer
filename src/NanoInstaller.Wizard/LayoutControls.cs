@@ -1,4 +1,3 @@
-using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Data;
@@ -19,9 +18,9 @@ internal sealed class LayoutControls(WizardViewModel model, List<Action> updates
         var text = model.Localized(item, "Text", "");
         return item.Get("Type") switch
         {
-            "Text" => Text(binding, text),
-            "Button" => Button(item, text),
-            "TextBox" => Input(binding, text),
+            "Text" => Text(binding, text, item),
+            "Button" => Button(item),
+            "TextBox" => Input(binding, text, item),
             "DirectoryPicker" => Picker(),
             "Image" => Image(item),
             "Icon" => Icon(item.Get("Source")),
@@ -40,14 +39,13 @@ internal sealed class LayoutControls(WizardViewModel model, List<Action> updates
             "StepList" => Steps(),
             "StatusText" => Text("Status", ""),
             "ErrorText" => Text("Error", ""),
-            "Summary" => Summary(),
-            "LicenseViewer" => License(text),
+            "LicenseViewer" => License(item),
             "DiskSpace" => Text("DiskSpace", ""),
             _ => throw new InvalidDataException($"Unsupported layout control '{item.Get("Type")}'.")
         };
     }
 
-    private TextBlock Text(string binding, string fallback)
+    private TextBlock Text(string binding, string fallback, PlanItem? item = null)
     {
         var label = new TextBlock { TextWrapping = TextWrapping.Wrap };
         switch (binding)
@@ -63,7 +61,7 @@ internal sealed class LayoutControls(WizardViewModel model, List<Action> updates
             default:
                 updates.Add(() => label.Text = binding switch
                 {
-                    "" => fallback,
+                    "" => item == null ? fallback : model.Localized(item, "Text", ""),
                     "ProductName" => model.Name,
                     "Version" => model.Version,
                     "Publisher" => model.Publisher,
@@ -80,7 +78,7 @@ internal sealed class LayoutControls(WizardViewModel model, List<Action> updates
         return label;
     }
 
-    private Button Button(PlanItem item, string title)
+    private Button Button(PlanItem item)
     {
         var action = item.Get("Action");
         var target = item.Get("Target");
@@ -89,7 +87,7 @@ internal sealed class LayoutControls(WizardViewModel model, List<Action> updates
         {
             HorizontalContentAlignment = HorizontalAlignment.Center,
             VerticalContentAlignment = VerticalAlignment.Center,
-            Content = title.Length > 0 ? title : action switch
+            Content = action switch
             {
                 "Back" => model.Labels.Back,
                 "Browse" => model.Labels.Browse,
@@ -103,15 +101,36 @@ internal sealed class LayoutControls(WizardViewModel model, List<Action> updates
             },
             Command = new AsyncRelayCommand(() => model.ActAsync(action, target, binding))
         };
-        updates.Add(() => button.IsEnabled = model.CanAct(action, target, binding));
+        var defaultTitle = button.Content;
+        updates.Add(() =>
+        {
+            var title = model.Localized(item, "Text", "");
+            button.Content = title.Length == 0 ? defaultTitle : title;
+            button.IsEnabled = model.CanAct(action, target, binding);
+        });
         return button;
     }
 
-    private TextBox Input(string key, string text)
+    private TextBox Input(string key, string text, PlanItem? item = null)
     {
         var input = new TextBox { Text = model.GetValue(key, text) };
-        if (key.Length == 0)
+        if (key.Length == 0 && item != null)
         {
+            var edited = false;
+            input.PropertyChanged += (_, args) =>
+            {
+                if (!Updating && args.Property == TextBox.TextProperty)
+                {
+                    edited = true;
+                }
+            };
+            updates.Add(() =>
+            {
+                if (!edited)
+                {
+                    input.Text = model.Localized(item, "Text", "");
+                }
+            });
             return input;
         }
         input.PropertyChanged += (_, args) =>
@@ -170,6 +189,10 @@ internal sealed class LayoutControls(WizardViewModel model, List<Action> updates
         updates.Add(() =>
         {
             input.IsEnabled = model.CanEdit(key);
+            if (item != null)
+            {
+                input.Content = model.Localized(item, "Text", title);
+            }
             if (key.Length > 0)
             {
                 input.IsChecked = bool.TryParse(model.GetValue(key, fallback), out var value) && value;
@@ -199,7 +222,7 @@ internal sealed class LayoutControls(WizardViewModel model, List<Action> updates
     private ProgressBar Progress()
     {
         var progress = new ProgressBar { Maximum = 1, Foreground = model.Accent };
-        progress.Bind(ProgressBar.ValueProperty, CompiledBinding.Create((WizardViewModel source) => source.Fraction, model));
+        progress.Bind(RangeBase.ValueProperty, CompiledBinding.Create((WizardViewModel source) => source.Fraction, model));
         return progress;
     }
 
@@ -264,26 +287,15 @@ internal sealed class LayoutControls(WizardViewModel model, List<Action> updates
         return list;
     }
 
-    private StackPanel Summary()
-    {
-        var list = new StackPanel { Spacing = 8 };
-        var summary = new TextBlock { TextWrapping = TextWrapping.Wrap };
-        updates.Add(() => summary.Text = string.Join(Environment.NewLine,
-            new[] { model.Scope, model.Shortcuts, model.Features }.Where(value => value.Length > 0)));
-        list.Children.Add(new TextBlock { Text = model.Labels.Directory });
-        list.Children.Add(Text("Directory", ""));
-        list.Children.Add(summary);
-        list.Children.Add(Text("DiskSpace", ""));
-        return list;
-    }
-
-    private Grid License(string text)
+    private Grid License(PlanItem item)
     {
         var panel = new Grid { RowDefinitions = new("*,Auto"), RowSpacing = 8 };
-        var agreement = new TextBlock { Text = text.Length > 0 ? text : model.Body, TextWrapping = TextWrapping.Wrap };
+        var agreement = new TextBlock { TextWrapping = TextWrapping.Wrap };
         var accept = new CheckBox { Content = model.Labels.Accept };
         updates.Add(() =>
         {
+            var text = model.Localized(item, "Text", "");
+            agreement.Text = text.Length > 0 ? text : model.Body;
             accept.IsEnabled = model.License && model.LayoutState == "Ready";
             accept.IsChecked = model.Accepted;
         });

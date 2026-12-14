@@ -103,6 +103,24 @@ internal sealed class ProjectVariables
         return result.Append(text.AsSpan(offset)).ToString();
     }
 
+    internal int SourceOffset(string text, int expandedOffset)
+    {
+        var offset = expandedOffset;
+        var start = text.IndexOf("${", StringComparison.Ordinal);
+        while (start >= 0 && start <= offset)
+        {
+            var end = text.IndexOf('}', start + 2);
+            var length = resolved[text[(start + 2)..end]].Length;
+            if (offset < start + length)
+            {
+                return start;
+            }
+            offset += end + 1 - start - length;
+            start = text.IndexOf("${", end + 1, StringComparison.Ordinal);
+        }
+        return offset;
+    }
+
     private string Resolve(string name)
     {
         if (resolved.TryGetValue(name, out var existing))

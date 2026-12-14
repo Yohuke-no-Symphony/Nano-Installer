@@ -38,7 +38,6 @@ public sealed class StudioIconConverter : IValueConverter
         ["LanguageSelector"] = StreamGeometry.Parse(MaterialIconDataProvider.GetData(MaterialIconKind.Translate)),
         ["StatusText"] = StreamGeometry.Parse(MaterialIconDataProvider.GetData(MaterialIconKind.MessageTextOutline)),
         ["ErrorText"] = StreamGeometry.Parse(MaterialIconDataProvider.GetData(MaterialIconKind.AlertCircleOutline)),
-        ["Summary"] = StreamGeometry.Parse(MaterialIconDataProvider.GetData(MaterialIconKind.ClipboardCheckOutline)),
         ["LicenseViewer"] = StreamGeometry.Parse(MaterialIconDataProvider.GetData(MaterialIconKind.FileDocumentOutline)),
         ["DiskSpace"] = StreamGeometry.Parse(MaterialIconDataProvider.GetData(MaterialIconKind.Harddisk)),
         ["Group"] = StreamGeometry.Parse("M1 4H10L12 6H23V21H1Z M3 6V9H21V8H11L9 6Z M3 11V19H21V11Z"),

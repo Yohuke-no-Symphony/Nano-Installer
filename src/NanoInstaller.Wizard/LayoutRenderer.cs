@@ -12,12 +12,10 @@ internal sealed class LayoutRenderer
     private readonly HashSet<string> visited = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<Action> updates = [];
     private readonly LayoutControls controls;
-    private Dictionary<string, string> values;
 
     internal LayoutRenderer(WizardViewModel model)
     {
         this.model = model;
-        values = model.RuntimeValues();
         children = model.Plan.Controls.OrderBy(WizardViewModel.Order)
             .ToLookup(item => item.Get("Parent"), StringComparer.OrdinalIgnoreCase);
         styles = model.Plan.Styles.ToDictionary(style => style.Id, StringComparer.OrdinalIgnoreCase);
@@ -50,7 +48,6 @@ internal sealed class LayoutRenderer
         controls.Updating = true;
         try
         {
-            values = model.RuntimeValues();
             foreach (var update in updates)
             {
                 update();
@@ -101,7 +98,7 @@ internal sealed class LayoutRenderer
             && (!bool.TryParse(item.Get("Visible"), out var visible) || visible);
         var states = item.Get("State").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
         updates.Add(() => result.IsVisible = enabled && (states.Length == 0 || states.Contains(model.LayoutState))
-            && ConditionEvaluator.Evaluate(item.Get("Condition"), values));
+            && model.State.Matches(item.Get("Condition")));
         return result;
     }
 

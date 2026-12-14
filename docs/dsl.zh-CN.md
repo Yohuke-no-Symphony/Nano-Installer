@@ -53,6 +53,40 @@ nano-installer verify .\out\Acme-1.2.3-setup.exe
 - 在 `[Variables]` 中用 `Name=build:类型:默认值` 或 `Name=runtime:类型:默认值` 声明变量。`Name=value` 等同于构建期字符串。类型有 `string`、`path`、`bool` 和带符号 32 位整数 `int`。布尔值为 `true`、`false`。用 `${Name}` 引用构建变量，用多组 `--define Name=Value` 覆盖默认值。默认值可以引用其他构建变量，未定义和循环引用会中止编译。
 - 运行变量直接写在绑定和条件里。内置名称包括 `Scope`、`Directory`、`Language`、`LaunchApplication`、`Task.DesktopShortcut`、`Task.StartMenuShortcut`、`Component.Id`、`Task.Id`。安装范围为 `CurrentUser` 或 `AllUsers`。条件支持带引号的字符串、布尔值、整数、`!`、`&&`、`||`、括号、忽略大小写的 `==` 和 `!=`，以及整数比较 `<`、`<=`、`>`、`>=`。布尔表达式两侧都检查变量名。
 
+## 运行期表达式
+
+用 `${Name}` 展开构建变量，用 `{{表达式}}` 显示运行时结果。可插值的字段包括窗口的 `Title`、页面的 `Title`、`StepTitle`、`Description`、`Text` 和控件的 `Text`，包括各语言后缀。先选择语言，再计算文本。用 `{{{{` 和 `}}}}` 显示字面量 `{{` 和 `}}`。用户输入不会被当成另一段表达式。
+
+在布局 2 的确认页中，保留 `[Pages.Summary]` 和 `Type=Summary`。确认页的每个值都是独立控件，原来的 `[Controls.*]` 下的 `Type=Summary` 已移除。可参考[默认模板](../templates/Default.nsiw)中的 `SummaryArea` 和以下写法。
+
+```ini
+[Computed]
+IsMachine=Scope == 'AllUsers'
+DataPath=path(System.AppData, Product.Id)
+Shortcuts=join(' · ', if(Task.DesktopShortcut, '桌面', ''), if(Task.StartMenuShortcut, '开始菜单', ''))
+
+[Controls.ReviewScope]
+Type=Text
+Page=Summary
+Parent=SummaryArea
+Text={{Product.Name}} {{Product.Version}}
+Text.zh-CN={{Product.Name}} {{Product.Version}} · {{if(Computed.IsMachine, '所有用户', '仅当前用户')}}
+
+[Controls.ReviewSpace]
+Type=Text
+Page=Summary
+Parent=SummaryArea
+Condition=Disk.HasAvailable
+Text={{Install.Drive}} {{formatBytes(Disk.AvailableBytes)}}
+```
+
+- `[Computed]` 中每个键定义一个只读计算结果。通过 `Computed.Id` 在其他表达式、条件或布局 2 的文字绑定中引用。控件输入和 `Toggle` 只能修改可写绑定。计算值与组件、任务可前向引用，禁止循环，依赖深度上限为 64。被条件隐藏的选项在当前有效选择中为假，重新显示时保留先前勾选。
+- `Condition` 和计算值直接写表达式。`if(条件, 成立值, 否则值)` 要求布尔条件和同类型分支。编译器验证所有分支和所有语言，运行时只计算命中分支。`&&`、`||` 短路求值。字符串用单引号包裹，连续两个单引号表示字面的单引号。
+- `path(基路径, 片段, ...)` 使用 Windows 分隔符拼接显示路径。`join(分隔符, 文本, ...)` 跳过空串。`formatBytes(整数)` 用二进制单位格式化字节数。这些函数均不会创建、枚举或删除文件。
+- 产品信息为 `Product.Id`、`Product.Name`、`Product.Version`、`Product.Publisher`。安装动作、文件和选择条件可引用产品信息、运行变量、`Scope`、`Directory`、`Language`、启动选项和有效任务、组件。
+- 仅界面可使用 `Install.DefaultDirectory`、`Install.Drive`、`Install.IsUpgrade`、`System.AppData`、`System.LocalAppData`、`System.ProgramFiles`、`Selection.Components` 和 `Selection.Tasks`。最后两项是本地化的已选名称清单。
+- `Disk.RequiredBytes` 为整包暂存所需字节数，`Disk.AvailableBytes` 为目标盘可用字节数。用 `Disk.HasRequired`、`Disk.HasAvailable` 控制行可见性。Studio 使用模拟 Windows 目录和可用空间，扫描前模拟所需空间，校验后使用扫描结果。这些值也仅供界面使用。
+
 ## 产品和文件
 
 | 分节 | 字段与行为 |
@@ -82,7 +116,7 @@ nano-installer verify .\out\Acme-1.2.3-setup.exe
 
 容器有 `Grid`、`StackPanel`、`Border`、`Canvas`、`WrapPanel`、`DockPanel` 和 `ScrollViewer`。网格支持 `Rows=Auto,*,48`、`Columns=2*,*`，用 `Row`、`Column`、`RowSpan`、`ColumnSpan` 放置元素。自由画布使用 `X`、`Y`，停靠容器用 `Dock`。可用 `Visible=false` 隐藏，`Locked=true` 锁定编辑。`Condition` 和 `State` 同时满足才显示，多个状态用逗号分隔。
 
-通用控件包括 `Image`、`Text`、`Button`、`RadioButton`、`CheckBox`、`TextBox`、`ComboBox`、`Icon`、`Separator`、`Spacer`、`ProgressBar`。文字可绑定 `ProductName`、`Version`、`Publisher`、`PageTitle`、`PageDescription`、`PageText`、`Directory`、`Operation`、`Status`、`Error` 或运行变量。图片可绑定 `Logo`、`Banner` 或使用 `Source`。安装控件有 `DirectoryPicker`、`ScopeSelector`、`ComponentList`、`TaskList`、`ShortcutOptions`、`StepList`、`LanguageSelector`、`StatusText`、`ErrorText`、`Summary`、`LicenseViewer`、`DiskSpace`。
+通用控件包括 `Image`、`Text`、`Button`、`RadioButton`、`CheckBox`、`TextBox`、`ComboBox`、`Icon`、`Separator`、`Spacer`、`ProgressBar`。文字可绑定 `ProductName`、`Version`、`Publisher`、`PageTitle`、`PageDescription`、`PageText`、`Directory`、`Operation`、`Status`、`Error` 或运行变量。图片可绑定 `Logo`、`Banner` 或使用 `Source`。安装控件有 `DirectoryPicker`、`ScopeSelector`、`ComponentList`、`TaskList`、`ShortcutOptions`、`StepList`、`LanguageSelector`、`StatusText`、`ErrorText`、`LicenseViewer`、`DiskSpace`。
 
 - `Ready` 可使用按钮动作 `Next`、`Back`、`GoTo`（配 `Target`）、`Browse`、`Toggle`（绑定运行时布尔变量）、`Install` 或 `Cancel`。前进不得绕过许可页，许可页必须有 `LicenseViewer`。
 - `Installing` 必须能取消。`Failed` 需要显示 `ErrorText` 以及 `Retry`、`Cancel`。`Finished` 需要 `Finish`。必须提供不依赖动态条件的可达操作。可选的 `Progress`、`Finish` 页分别承载进度与失败、成功状态。缺省时切换安装发起页内的状态。
@@ -129,8 +163,29 @@ Y=0
 | `[Registry.Id]` | `Key=Software\Vendor\Product`、`Name`、`Type`、`Value`。类型可选 `String`、`DWord`，由安装范围选择 HKCU 或 HKLM。卸载项由安装器管理。注册表值和快捷方式参数支持 `{app}`、`{scope}`。 |
 | `[Actions.Id]` | `Type=AddToPath` 将包内 `Target` 目录加入 PATH，默认 `.`。`Type=Launch` 指定完成页启动的包内程序，默认取产品入口，可附 `Arguments`。 |
 | `[Upgrade]` | `Legacy` 可选 `None`、`NSIS`。`RegistryId` 为旧卸载项标识。`AllowDowngrade=false` 禁止降级。只为对应的产品启用迁移。 |
-| `[Uninstall]` | `Name`、`CreateShortcut` 控制默认的开始菜单卸载快捷方式。 |
+| `[Uninstall]` | `Name`、`CreateShortcut` 控制默认的开始菜单卸载快捷方式。`CleanupText` 为 `[UninstallActions.Id]` 提供可本地化的勾选文案。 |
 | `[Output]` | `FileName` 是单个 `.exe` 文件名。`CompressionLevel` 取 0 至 9，默认 5。 |
 | `[Signing]` | `Thumbprint` 是 40 位证书指纹，需配合 RFC 3161 `TimestampUrl`。也可通过 `NANO_SIGN_THUMBPRINT` 和 `NANO_TIMESTAMP_URL` 提供。`KeyEnvironment` 存放环境变量名，默认 `NANO_SIGN_KEY`，该环境变量指向载荷目录之外的 P-256 私钥 PEM。分离签名需要 `Tag`，输出同名 `.sig.json` 旁车文件。 |
 
 [AegiNext 示例](../examples/AegiNext.nsiw)的图标和标志路径基于产品仓库中的 `scripts/publish` 目录。从其他位置构建时请覆盖 `Payload`、`Icon` 和 `Logo`。[Danmu Neo](../examples/DanmuNeo.nsiw) 与 [Danmu Panel](../examples/DanmuPanel.nsiw) 以各自的 `Packaging/Windows` 为项目目录。[Nano Installer 自身示例](../examples/NanoInstaller.nsiw)包含可选的 PATH 任务。
+
+## 可选卸载清理
+
+```ini
+[Uninstall]
+CleanupText=Permanently delete my settings and personal library
+CleanupText.zh-CN=永久删除我的设置和个人库
+CleanupText.ja-JP=自分の設定と個人ライブラリを完全に削除する
+
+[UninstallActions.UserData]
+Type=RemoveDirectory
+Root=ProductAppData
+Target=.
+Condition=Uninstall.Cleanup
+```
+
+`ProductAppData` 固定为发起卸载账户的 `%APPDATA%\<Setup.Id>`。**`Target=.` 会永久删除整个产品目录，包括用户放入的文件。** 也可写静态相对子目录，例如 `cache\preview`。禁止绝对路径、父目录、通配符、运行期插值和重解析点。卸载确认框展示实际目录，`CleanupText` 应说明将丢失哪些数据。
+
+安装时按有效安装选项和假设用户同意时的条件筛选候选动作，写入带摘要的安装记录。所有候选动作共用一个默认未选中的复选框。只有用户明确勾选、最后一份安装成功卸载且没有待恢复安装时，才由原普通权限进程清理。静默卸载、升级、恢复、取消、直接提权或主卸载失败时保留数据。清理出错会单独提示。详见 [Windows 验收](windows.md)。
+
+CLI 与 Windows 模板应配套重新构建。布局和协议仍为 2，模板清单必须声明 `expressions` 和 `uninstallActions` 两项能力。

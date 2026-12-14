@@ -14,6 +14,8 @@ internal sealed partial class WizardViewModel : ObservableObject, IDisposable
     private readonly Func<WizardOptions, IProgress<WizardProgress>, CancellationToken, Task<WizardResult>> install;
     private readonly Dictionary<string, Bitmap> images = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> variables;
+    private readonly ExpressionProgram expressions;
+    private readonly WizardEnvironment environment;
     private readonly List<PlanItem> pages;
     private readonly Dictionary<string, string> invalidValues = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> pendingInputs = new(StringComparer.OrdinalIgnoreCase);
@@ -45,6 +47,8 @@ internal sealed partial class WizardViewModel : ObservableObject, IDisposable
     internal WizardViewModel(WizardRequest request, Func<WizardOptions, IProgress<WizardProgress>, CancellationToken, Task<WizardResult>> install)
     {
         Request = request;
+        expressions = new(request.Plan);
+        environment = request.Environment ?? (request.IsPreview ? WizardEnvironment.Preview : WizardEnvironment.Current());
         this.install = install;
         variables = new(Plan.Variables, StringComparer.OrdinalIgnoreCase);
         foreach (var (key, value) in request.Defaults.Variables ?? new Dictionary<string, string>())
@@ -56,13 +60,8 @@ internal sealed partial class WizardViewModel : ObservableObject, IDisposable
         desktopShortcut = request.Defaults.DesktopShortcut;
         startMenuShortcut = request.Defaults.StartMenuShortcut;
         launchApplication = request.Defaults.LaunchApplication;
-        Languages = Plan.Languages.GetValueOrDefault("Supported", "en-US,zh-CN,ja-JP")
-            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
-            .Where(item => item is "en-US" or "zh-CN" or "ja-JP").Distinct().DefaultIfEmpty("en-US").ToArray();
-        var culture = CultureInfo.CurrentUICulture.TwoLetterISOLanguageName;
-        var preferred = request.Defaults.Language ?? Plan.Languages.GetValueOrDefault("Default", "");
-        language = Languages.FirstOrDefault(item => item == preferred)
-            ?? Languages.FirstOrDefault(item => item.StartsWith(culture, StringComparison.OrdinalIgnoreCase)) ?? Languages[0];
+        Languages = Plan.SupportedLanguages();
+        language = Plan.ResolveLanguage(request.Defaults.Language);
         Components = Plan.Components.Select(item => new WizardChoice(item, request.Defaults.Components)).ToArray();
         Tasks = Plan.Tasks.Select(item => new WizardChoice(item, request.Defaults.Tasks)).ToArray();
         foreach (var choice in Components.Concat(Tasks))
@@ -77,11 +76,12 @@ internal sealed partial class WizardViewModel : ObservableObject, IDisposable
         Panel = Brush.Parse(dark ? "#262933" : "#F2F5FB");
         Contrast = Accent is ISolidColorBrush solid && (solid.Color.R * 299 + solid.Color.G * 587 + solid.Color.B * 114) > 155000
             ? Brushes.Black : Brushes.White;
-        pages = Plan.Pages.OrderBy(item => Order(item)).ToList();
+        State = Snapshot();
+        UpdateChoices();
+        pages = Plan.Pages.OrderBy(Order).ToList();
         if (HasLayout)
         {
             current = StartPage();
-            Refresh();
             return;
         }
         if (pages.Count == 0)
@@ -103,11 +103,10 @@ internal sealed partial class WizardViewModel : ObservableObject, IDisposable
             "Finish" => 3,
             _ => 0
         }).ToList();
-        current = pages[0];
-        Refresh();
         current = ActivePages[0];
     }
 
+    internal RuntimeState State { get; private set; }
     internal WizardRequest Request { get; }
     internal InstallPlan Plan => Request.Plan;
     internal event Action<bool>? CloseRequested;
@@ -169,11 +168,22 @@ internal sealed partial class WizardViewModel : ObservableObject, IDisposable
     public string Shortcuts => string.Join(" · ", new[] { DesktopShortcut ? Labels.Desktop : null,
         StartMenuShortcut ? Labels.Menu : null }.OfType<string>());
     public string Features => string.Join(", ", Components.Concat(Tasks).Where(item => item.Visible && item.Selected).Select(item => item.Name));
-    public string Space => FreeSpace() is { } available
-        ? $"{Labels.Available} {available / 1073741824d:N1} GiB" + (Request.RequiredBytes > 0 ? $"    {Labels.Required} {Request.RequiredBytes / 1048576d:N0} MiB" : "")
-        : "";
+    public string Space
+    {
+        get
+        {
+            if (!State.Matches("Disk.HasAvailable"))
+            {
+                return "";
+            }
+            var available = State.Render("{{formatBytes(Disk.AvailableBytes)}}");
+            var required = State.Matches("Disk.HasRequired")
+                ? "    " + Labels.Required + " " + State.Render("{{formatBytes(Disk.RequiredBytes)}}") : "";
+            return $"{Labels.Available} {available}{required}";
+        }
+    }
     internal WizardOptions Options => new(Directory, AllUsers, DesktopShortcut, LaunchApplication, StartMenuShortcut,
-        Selected(Components), Selected(Tasks), new Dictionary<string, string>(variables, StringComparer.OrdinalIgnoreCase), Language);
+        State.Components, State.Tasks, new Dictionary<string, string>(variables, StringComparer.OrdinalIgnoreCase), Language);
     internal string PageId => current.Id;
     private string Kind => current.Get("Type");
     public bool Welcome => Kind == "Welcome";
@@ -194,7 +204,7 @@ internal sealed partial class WizardViewModel : ObservableObject, IDisposable
     public bool HasDescription => Description.Length > 0;
     private int PageIndex => ActivePages.IndexOf(current);
     private List<PlanItem> ActivePages => pages.Where(page => !HasLayout && page.Get("Type") is ("Progress" or "Finish" or "Summary") ||
-        ConditionEvaluator.Evaluate(page.Get("Condition"), RuntimeValues())).ToList();
+        State.Matches(page.Get("Condition"))).ToList();
     public IEnumerable<WizardStep> Steps => ActivePages.Select((page, index) => new WizardStep(
         (index + 1).ToString("00", CultureInfo.InvariantCulture), HasLayout ? StepTitle(page) : Labels.Step(page.Get("Type")),
         page == current ? Accent : Brushes.Transparent, page == current ? Contrast : Foreground));
@@ -218,12 +228,8 @@ internal sealed partial class WizardViewModel : ObservableObject, IDisposable
         {
             if (CanChangeLocation && SetProperty(ref directory, value ?? ""))
             {
-                OnPropertyChanged(nameof(Space));
                 Error = "";
-                if (HasLayout)
-                {
-                    Refresh();
-                }
+                Refresh();
             }
         }
     }
@@ -247,17 +253,15 @@ internal sealed partial class WizardViewModel : ObservableObject, IDisposable
         {
             if (CanChangeLocation && SetProperty(ref allUsers, value))
             {
-                var folder = Environment.GetFolderPath(value ? Environment.SpecialFolder.ProgramFiles : Environment.SpecialFolder.LocalApplicationData);
-                if (Request.IsPreview && !OperatingSystem.IsWindows())
+                var next = environment.DefaultDirectory(value, Plan.Get("DirectoryName", Name));
+                if (Directory == next)
                 {
-                    folder = value ? @"C:\Program Files" : @"C:\Users\User\AppData\Local";
+                    Refresh();
                 }
-                Directory = Path.Combine(value ? folder : Path.Combine(folder, "Programs"), Plan.Get("DirectoryName", Name));
-                if (Request.IsPreview)
+                else
                 {
-                    Directory = Directory.Replace('/', '\\');
+                    Directory = next;
                 }
-                Refresh();
             }
         }
     }
@@ -281,9 +285,11 @@ internal sealed partial class WizardViewModel : ObservableObject, IDisposable
         }
         OnPropertyChanged(nameof(CanAdvance));
     }
-    private static string[] Selected(IEnumerable<WizardChoice> choices) => choices.Where(item => item.Selected && item.Visible).Select(item => item.Item.Id).ToArray();
+    private static string[] Selected(IEnumerable<WizardChoice> choices) => choices.Where(item => item.Selected).Select(item => item.Item.Id).ToArray();
 
-    internal string Localized(PlanItem item, string key, string fallback) => item.Get($"{key}.{Language}", item.Get(key, fallback));
+    internal string Localized(PlanItem item, string key, string fallback) =>
+        item.Values.TryGetValue($"{key}.{Language}", out var text) || item.Values.TryGetValue(key, out text)
+            ? State.Render(text) : fallback;
 
     private IBrush ColorBrush(string key, string fallback) =>
         Color.TryParse(Plan.Theme.GetValueOrDefault(key, ""), out var color) ? new SolidColorBrush(color) : Brush.Parse(fallback);
@@ -318,27 +324,8 @@ internal sealed partial class WizardViewModel : ObservableObject, IDisposable
         return null;
     }
 
-    internal Dictionary<string, string> RuntimeValues()
-    {
-        var result = new Dictionary<string, string>(variables, StringComparer.OrdinalIgnoreCase)
-        {
-            ["Scope"] = AllUsers ? "AllUsers" : "CurrentUser",
-            ["Directory"] = Directory,
-            ["Language"] = Language,
-            ["Task.DesktopShortcut"] = DesktopShortcut.ToString(),
-            ["Task.StartMenuShortcut"] = StartMenuShortcut.ToString(),
-            ["LaunchApplication"] = LaunchApplication.ToString()
-        };
-        foreach (var choice in Components)
-        {
-            result["Component." + choice.Item.Id] = choice.Selected.ToString();
-        }
-        foreach (var task in Tasks)
-        {
-            result["Task." + task.Item.Id] = task.Selected.ToString();
-        }
-        return result;
-    }
+    private RuntimeState Snapshot() => new(expressions, new(Directory, AllUsers, DesktopShortcut, StartMenuShortcut,
+        LaunchApplication, Language, Selected(Components), Selected(Tasks), variables), environment.Snapshot(Request, AllUsers, Directory));
 
     internal void SetValue(string key, string value)
     {
@@ -404,10 +391,7 @@ internal sealed partial class WizardViewModel : ObservableObject, IDisposable
                     }
                     Error = string.Join(", ", invalidValues.Values);
                     OnPropertyChanged(nameof(CanAdvance));
-                    if (HasLayout)
-                    {
-                        Refresh();
-                    }
+                    Refresh();
                 }
                 break;
         }
@@ -419,7 +403,7 @@ internal sealed partial class WizardViewModel : ObservableObject, IDisposable
         "StartMenuShortcut" => StartMenuShortcut.ToString(),
         "AllUsers" => AllUsers.ToString(),
         "CurrentUser" when HasLayout => CurrentUser.ToString(),
-        _ => pendingInputs.GetValueOrDefault(key, RuntimeValues().GetValueOrDefault(key, fallback))
+        _ => pendingInputs.GetValueOrDefault(key, State.Get(key, fallback))
     };
 
     internal void SelectPage(string id)
@@ -438,13 +422,22 @@ internal sealed partial class WizardViewModel : ObservableObject, IDisposable
 
     private void Refresh()
     {
-        var values = RuntimeValues();
-        foreach (var item in Components.Concat(Tasks))
-        {
-            item.Update(Language, values);
-        }
+        State = Snapshot();
+        UpdateChoices();
         OnPropertyChanged(string.Empty);
         PageChanged?.Invoke();
+    }
+
+    private void UpdateChoices()
+    {
+        foreach (var item in Components)
+        {
+            item.Update(Language, State.IsVisible("Component." + item.Item.Id));
+        }
+        foreach (var item in Tasks)
+        {
+            item.Update(Language, State.IsVisible("Task." + item.Item.Id));
+        }
     }
 
     [RelayCommand]
@@ -629,18 +622,7 @@ internal sealed partial class WizardViewModel : ObservableObject, IDisposable
         return new(true);
     }
 
-    private long? FreeSpace()
-    {
-        try
-        {
-            var root = Path.GetPathRoot(Directory);
-            return string.IsNullOrEmpty(root) ? null : new DriveInfo(root).AvailableFreeSpace;
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or ArgumentException)
-        {
-            return null;
-        }
-    }
+    private long? FreeSpace() => environment.AvailableSpace(WizardEnvironment.Drive(Directory));
 
     /// <inheritdoc />
     public void Dispose()

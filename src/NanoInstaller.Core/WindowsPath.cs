@@ -3,6 +3,16 @@ namespace NanoInstaller.Core;
 /// <summary>Validates Windows package paths consistently across build and installation platforms.</summary>
 public static class WindowsPath
 {
+    /// <summary>Allows only the product data root or a literal relative directory below it.</summary>
+    public static string CleanupTarget(string target)
+    {
+        if (string.IsNullOrWhiteSpace(target) || target.IndexOfAny(['%', '$', '{', '}']) >= 0)
+        {
+            throw DiagnosticMessage.InvalidData("Diagnostic.RelativePath", "Invalid relative path '{0}'.", target);
+        }
+        return target == "." ? target : Relative(target);
+    }
+
     /// <summary>Rejects absolute, ambiguous and reserved paths, and returns slash-delimited relative segments.</summary>
     public static string Relative(string value)
     {

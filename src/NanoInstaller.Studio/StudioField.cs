@@ -9,7 +9,7 @@ internal sealed class StudioField : ObservableObject
     private readonly Action<string> commit;
 
     internal StudioField(string group, string key, string initial, string[] choices, Action<string> commit,
-        Action navigate, Func<bool, Task<string?>> browse, Action<string> select, StudioLabels labels)
+        Action navigate, Func<bool, Task<string?>> browse, Action<string> select, StudioLabels labels, Action? remove = null)
     {
         Key = key;
         value = initial;
@@ -19,6 +19,7 @@ internal sealed class StudioField : ObservableObject
         Options = [.. choices.Select(choice => new StudioChoice(choice, labels.ChoiceName(group, key, choice)))];
         this.commit = commit;
         Navigate = new(navigate);
+        Remove = remove == null ? null : new(remove);
         var target = (group, key) switch
         {
             ("Controls", "Page" or "OnPage" or "Target") or ("Layout", "StartPage") or ("Pages", "Next") => "Pages",
@@ -66,6 +67,8 @@ internal sealed class StudioField : ObservableObject
     public bool CanBrowseFile { get; }
     public bool CanBrowseFolder { get; }
     public RelayCommand Navigate { get; }
+    public RelayCommand? Remove { get; }
+    public bool CanRemove => Remove != null;
     public RelayCommand? Follow { get; }
     public bool CanFollow => Follow != null && Value.Length > 0;
     public string ReferenceLabel { get; }

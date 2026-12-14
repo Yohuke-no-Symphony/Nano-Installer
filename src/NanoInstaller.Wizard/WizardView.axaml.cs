@@ -8,7 +8,7 @@ public sealed partial class WizardView : UserControl, IDisposable
 {
     private readonly WizardViewModel model;
     private readonly ContentControl? extension;
-    private LayoutRenderer? renderer;
+    private Action? updateControls;
     private string? renderedPage;
     private string? renderedLanguage;
 
@@ -65,20 +65,24 @@ public sealed partial class WizardView : UserControl, IDisposable
 
     private void RefreshControls()
     {
-        if (extension is not null)
-        {
-            extension.Content = new ControlRenderer(model).Build();
-            return;
-        }
-
-        if (renderer is null || renderedPage != model.PageId || renderedLanguage != model.Language)
+        if (updateControls is null || renderedPage != model.PageId || renderedLanguage != model.Language)
         {
             renderedPage = model.PageId;
             renderedLanguage = model.Language;
-            renderer = new(model);
-            Content = renderer.Build();
+            if (extension is not null)
+            {
+                var renderer = new ControlRenderer(model);
+                updateControls = renderer.Update;
+                extension.Content = renderer.Build();
+            }
+            else
+            {
+                var renderer = new LayoutRenderer(model);
+                updateControls = renderer.Update;
+                Content = renderer.Build();
+            }
         }
-        renderer.Update();
+        updateControls();
     }
 
     /// <inheritdoc />

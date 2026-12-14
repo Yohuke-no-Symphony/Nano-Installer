@@ -5,6 +5,10 @@ ProductVersion=build:string:1.0.0
 FileVersion=build:string:1.0.0.0
 Tag=build:string:v${ProductVersion}
 
+[Computed]
+AllUsers=Scope == 'AllUsers'
+BothShortcuts=Task.DesktopShortcut && Task.StartMenuShortcut
+
 [Setup]
 Id=MyApp
 Name=My App
@@ -62,6 +66,17 @@ MinWidth=84
 
 [Styles.Muted]
 Opacity=0.78
+FontSize=14
+
+[Styles.SummaryLabel]
+VerticalAlignment=Center
+Opacity=0.72
+FontSize=14
+Margin=0,0,14,0
+
+[Styles.SummaryValue]
+VerticalAlignment=Center
+TextAlignment=Left
 FontSize=14
 
 [Controls.Shell]
@@ -232,6 +247,7 @@ HorizontalAlignment=Right
 Type=Options
 Order=20
 Title=Installation options
+StepTitle.en-US=Options
 Title.zh-CN=安装选项
 Title.ja-JP=インストール設定
 
@@ -322,14 +338,200 @@ Parent=SummaryBody
 Type=StackPanel
 Page=Summary
 Parent=SummaryScroll
-Spacing=14
+Spacing=12
 VerticalAlignment=Top
 
-[Controls.Review]
-Type=Summary
+[Controls.SummaryProduct]
+Type=Text
 Page=Summary
 Parent=SummaryArea
 Order=10
+FontSize=16
+FontWeight=SemiBold
+Text={{Product.Name}} {{Product.Version}}
+
+[Controls.SummaryDivider]
+Type=Separator
+Page=Summary
+Parent=SummaryArea
+Order=20
+
+[Controls.SummaryDirectoryRow]
+Type=StackPanel
+Page=Summary
+Parent=SummaryArea
+Order=30
+Spacing=4
+
+[Controls.SummaryDirectoryLabel]
+Type=Text
+Page=Summary
+Parent=SummaryDirectoryRow
+Order=1
+Style=SummaryLabel
+Text=Installation folder
+Text.zh-CN=安装目录
+Text.ja-JP=インストール先
+
+[Controls.SummaryDirectory]
+Type=Text
+Page=Summary
+Parent=SummaryDirectoryRow
+Order=2
+Style=SummaryValue
+Text={{Directory}}
+
+[Controls.SummaryScopeRow]
+Type=Grid
+Page=Summary
+Parent=SummaryArea
+Order=40
+Columns=136,*
+
+[Controls.SummaryScopeLabel]
+Type=Text
+Page=Summary
+Parent=SummaryScopeRow
+Style=SummaryLabel
+Text=Install for
+Text.zh-CN=安装范围
+Text.ja-JP=対象ユーザー
+
+[Controls.SummaryScope]
+Type=Text
+Page=Summary
+Parent=SummaryScopeRow
+Column=1
+Style=SummaryValue
+Text={{if(Computed.AllUsers, 'All users', 'Only me')}}
+Text.zh-CN={{if(Computed.AllUsers, '所有用户', '仅当前用户')}}
+Text.ja-JP={{if(Computed.AllUsers, 'すべてのユーザー', '現在のユーザーのみ')}}
+
+[Controls.SummaryShortcutsRow]
+Type=Grid
+Page=Summary
+Parent=SummaryArea
+Order=50
+Columns=136,*
+
+[Controls.SummaryShortcutsLabel]
+Type=Text
+Page=Summary
+Parent=SummaryShortcutsRow
+Style=SummaryLabel
+Text=Shortcuts
+Text.zh-CN=快捷方式
+Text.ja-JP=ショートカット
+
+[Controls.SummaryShortcuts]
+Type=Text
+Page=Summary
+Parent=SummaryShortcutsRow
+Column=1
+Style=SummaryValue
+Text={{if(Computed.BothShortcuts, 'Desktop · Start menu', if(Task.DesktopShortcut, 'Desktop only', if(Task.StartMenuShortcut, 'Start menu only', 'None')))}}
+Text.zh-CN={{if(Computed.BothShortcuts, '桌面 · 开始菜单', if(Task.DesktopShortcut, '仅桌面', if(Task.StartMenuShortcut, '仅开始菜单', '不创建')))}}
+Text.ja-JP={{if(Computed.BothShortcuts, 'デスクトップ・スタートメニュー', if(Task.DesktopShortcut, 'デスクトップのみ', if(Task.StartMenuShortcut, 'スタートメニューのみ', '作成しない')))}}
+
+[Controls.SummaryComponentsRow]
+Type=Grid
+Page=Summary
+Parent=SummaryArea
+Order=60
+Columns=136,*
+Condition=Selection.Components != ''
+
+[Controls.SummaryComponentsLabel]
+Type=Text
+Page=Summary
+Parent=SummaryComponentsRow
+Style=SummaryLabel
+Text=Components
+Text.zh-CN=组件
+Text.ja-JP=コンポーネント
+
+[Controls.SummaryComponents]
+Type=Text
+Page=Summary
+Parent=SummaryComponentsRow
+Column=1
+Style=SummaryValue
+Text={{Selection.Components}}
+
+[Controls.SummaryTasksRow]
+Type=Grid
+Page=Summary
+Parent=SummaryArea
+Order=70
+Columns=136,*
+Condition=Selection.Tasks != ''
+
+[Controls.SummaryTasksLabel]
+Type=Text
+Page=Summary
+Parent=SummaryTasksRow
+Style=SummaryLabel
+Text=Additional tasks
+Text.zh-CN=附加任务
+Text.ja-JP=追加タスク
+
+[Controls.SummaryTasks]
+Type=Text
+Page=Summary
+Parent=SummaryTasksRow
+Column=1
+Style=SummaryValue
+Text={{Selection.Tasks}}
+
+[Controls.SummaryRequiredSpaceRow]
+Type=Grid
+Page=Summary
+Parent=SummaryArea
+Order=80
+Columns=136,*
+Condition=Disk.HasRequired
+
+[Controls.SummaryRequiredSpaceLabel]
+Type=Text
+Page=Summary
+Parent=SummaryRequiredSpaceRow
+Style=SummaryLabel
+Text=Required space
+Text.zh-CN=所需空间
+Text.ja-JP=必要な容量
+
+[Controls.SummaryRequiredSpace]
+Type=Text
+Page=Summary
+Parent=SummaryRequiredSpaceRow
+Column=1
+Style=SummaryValue
+Text={{formatBytes(Disk.RequiredBytes)}}
+
+[Controls.SummaryAvailableSpaceRow]
+Type=Grid
+Page=Summary
+Parent=SummaryArea
+Order=90
+Columns=136,*
+Condition=Disk.HasAvailable
+
+[Controls.SummaryAvailableSpaceLabel]
+Type=Text
+Page=Summary
+Parent=SummaryAvailableSpaceRow
+Style=SummaryLabel
+Text=Available space
+Text.zh-CN=可用空间
+Text.ja-JP=空き容量
+
+[Controls.SummaryAvailableSpace]
+Type=Text
+Page=Summary
+Parent=SummaryAvailableSpaceRow
+Column=1
+Style=SummaryValue
+Text={{formatBytes(Disk.AvailableBytes)}}
 
 [Controls.SummaryProceed]
 Type=Button

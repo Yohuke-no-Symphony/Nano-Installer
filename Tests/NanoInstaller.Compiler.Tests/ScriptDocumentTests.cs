@@ -6,6 +6,25 @@ namespace NanoInstaller.Compiler.Tests;
 /// <summary>Verifies source-preserving project edits and stable diagnostics.</summary>
 public sealed class ScriptDocumentTests
 {
+    /// <summary>Clearing an entry while typing preserves the original boundary between the value and its trailing comment.</summary>
+    [Theory]
+    [InlineData("Value=Directory ; keep")]
+    [InlineData("  Value  =  Directory   ; note")]
+    [InlineData("Value=Directory;note")]
+    [InlineData("Value=Directory  ")]
+    public void ReplacingEmptyValuesKeepsWhitespaceInPlace(string entry)
+    {
+        var source = $"[Computed]\r\n{entry}\r\n";
+        var script = ScriptDocument.Parse(source);
+        for (var index = 0; index < 3; index++)
+        {
+            script.Set("Computed", "Value", "");
+            Assert.Equal("", script.Get("Computed", "Value", "missing"));
+            script.Set("Computed", "Value", "Scope");
+            Assert.Equal(source.Replace("Directory", "Scope", StringComparison.Ordinal), script.ToString());
+        }
+    }
+
     /// <summary>Editing a single property keeps the source layout and comments.</summary>
     [Fact]
     public void EditsPreserveUnrelatedTextAndLineEndings()

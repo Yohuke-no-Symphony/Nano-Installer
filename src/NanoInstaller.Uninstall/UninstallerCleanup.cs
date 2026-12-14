@@ -16,6 +16,8 @@ internal static partial class UninstallerCleanup
     private const uint DISPOSITION = 4;
     private const uint DELETE_POSIX = 3;
     private const uint DELAY_UNTIL_REBOOT = 4;
+    private const uint QUERY_LIMITED_INFORMATION = 0x1000;
+    private const uint SYNCHRONIZE = 0x100000;
 
     private static string Signal(Guid id) => $@"Local\NanoInstaller.Cleanup.{id:N}";
 
@@ -27,7 +29,7 @@ internal static partial class UninstallerCleanup
         return InstallPaths.Child(InstallPaths.Root(parent), $"NanoInstaller-cleanup-{id:N}.exe");
     }
 
-    internal static void Start(string binary)
+    internal static void Start(string binary, int initiator)
     {
         var id = Guid.NewGuid();
         var copy = Worker(id);
@@ -39,7 +41,7 @@ internal static partial class UninstallerCleanup
             {
                 UseShellExecute = false,
                 WorkingDirectory = Environment.SystemDirectory,
-                Arguments = $"--cleanup {Environment.ProcessId} {id:N} /S"
+                Arguments = $"--cleanup {Environment.ProcessId} {id:N} {initiator} /S"
             }) ?? throw new IOException("Unable to start cleanup.");
             for (var attempt = 0; attempt < 150; attempt++)
             {
@@ -61,7 +63,7 @@ internal static partial class UninstallerCleanup
         }
     }
 
-    internal static int Run(int pid, Guid id)
+    internal static int Run(int pid, Guid id, int initiator)
     {
         var self = Environment.ProcessPath!;
         if (!string.Equals(self, Worker(id), StringComparison.OrdinalIgnoreCase))
@@ -81,31 +83,27 @@ internal static partial class UninstallerCleanup
             {
                 throw new InvalidDataException("Uninstaller identity mismatch.");
             }
-            var installed = InstallationState.Read(directory) ?? InstallationState.InterruptedRemoval(directory)
-                ?? throw new InvalidDataException("Missing installation record.");
             var platform = new WindowsInstallationPlatform();
-            if (!string.Equals(platform.Find(installed.Id, installed.AllUsers) ?? platform.Pending(installed.Id, installed.AllUsers),
-                    directory, StringComparison.OrdinalIgnoreCase))
+            var (installed, _) = Program.ReadVerified(platform, directory);
+            using var original = initiator == 0 ? null : OpenInitiator(initiator, expected);
+            if (original != null && (!installed.AllUsers || initiator == parent.Id ||
+                ProcessIdToSessionId(initiator, out var session) == 0 || session != parent.SessionId))
             {
-                throw new InvalidDataException("Uninstaller registration mismatch.");
+                throw new InvalidDataException("Uninstall initiator mismatch.");
             }
             using var signal = EventWaitHandle.OpenExisting(Signal(id));
             signal.Set();
             parent.WaitForExit();
-            if (parent.ExitCode != 0 || InstallationState.Read(directory) != null ||
-                platform.Find(installed.Id, installed.AllUsers) != null)
+            if (parent.ExitCode != 0 || original != null && WaitForSingleObject(original, uint.MaxValue) != 0)
             {
                 return 1;
             }
             for (var attempt = 0; attempt < 100; attempt++)
             {
-                var current = InstallPaths.Child(InstallPaths.Root(directory), InstallPaths.UNINSTALLER);
-                if (!File.Exists(current) || DeleteVerified(current, hash))
+                if (InstallationEngine.TryFinishRemoval(installed,
+                        () => WindowsInstallationPlatform.RegisteredOrPending(installed.Id, installed.AllUsers),
+                        path => DeleteVerified(path, hash)))
                 {
-                    if (Directory.Exists(directory) && !Directory.EnumerateFileSystemEntries(directory).Any())
-                    {
-                        Directory.Delete(directory);
-                    }
                     return 0;
                 }
                 Thread.Sleep(100);
@@ -120,6 +118,35 @@ internal static partial class UninstallerCleanup
             }
         }
     }
+
+    private static unsafe SafeProcessHandle OpenInitiator(int pid, string expected)
+    {
+        var handle = OpenProcess(QUERY_LIMITED_INFORMATION | SYNCHRONIZE, 0, pid);
+        var length = 32768;
+        var name = new char[length];
+        fixed (char* buffer = name)
+        {
+            if (!handle.IsInvalid && QueryFullProcessImageName(handle, 0, buffer, ref length) != 0 &&
+                name.AsSpan(0, length).Equals(expected.AsSpan(), StringComparison.OrdinalIgnoreCase))
+            {
+                return handle;
+            }
+        }
+        handle.Dispose();
+        throw new InvalidDataException("Unable to verify uninstall initiator.");
+    }
+
+    [LibraryImport("kernel32.dll")]
+    private static partial SafeProcessHandle OpenProcess(uint access, int inherit, int pid);
+
+    [LibraryImport("kernel32.dll", EntryPoint = "QueryFullProcessImageNameW")]
+    private static unsafe partial int QueryFullProcessImageName(SafeProcessHandle process, uint flags, char* name, ref int length);
+
+    [LibraryImport("kernel32.dll")]
+    private static partial int ProcessIdToSessionId(int pid, out int session);
+
+    [LibraryImport("kernel32.dll")]
+    private static partial uint WaitForSingleObject(SafeProcessHandle process, uint timeout);
 
     private static byte[] Hash(string path)
     {

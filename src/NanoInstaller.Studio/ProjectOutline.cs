@@ -9,9 +9,13 @@ internal static class ProjectOutline
     internal static readonly string[] Controls = ["Grid", "StackPanel", "Border", "Image", "Text", "Button", "RadioButton",
         "CheckBox", "TextBox", "DirectoryPicker", "ProgressBar", "ComponentList"];
     internal static readonly string[] Pages = ["Welcome", "License", "Options", "Summary", "Progress", "Finish"];
-    internal static readonly string[] Groups = ["Setup", "Variables", "Files", "Directories", "Components", "Tasks", "Shortcuts",
-        "Registry", "Actions", "Languages", "Theme", "Window", "Layout", "Styles", "Pages", "Controls", "Upgrade", "Uninstall", "Signing", "Output"];
-    internal static readonly string[] Multiple = ["Files", "Directories", "Components", "Tasks", "Shortcuts", "Registry", "Actions", "Styles", "Pages", "Controls"];
+    internal static readonly string[] Groups = ["Setup", "Variables", "Computed", "Files", "Directories", "Components", "Tasks", "Shortcuts",
+        "Registry", "Actions", "Languages", "Theme", "Window", "Layout", "Styles", "Pages", "Controls", "Upgrade", "Uninstall",
+        "UninstallActions", "Signing", "Output"];
+    internal static readonly string[] Multiple = ["Files", "Directories", "Components", "Tasks", "Shortcuts", "Registry", "Actions",
+        "Styles", "Pages", "Controls", "UninstallActions"];
+
+    internal static bool HasCustomKeys(string group) => group is "Variables" or "Computed";
 
     internal static bool UsesLayout(ScriptDocument? script) => script?.Get("Layout", "Version") == "2";
 
@@ -87,6 +91,20 @@ internal static class ProjectOutline
         }
     }
 
+    private static IEnumerable<string> RuntimeVariables(ScriptDocument script, bool flagsOnly = false) =>
+        script.GetValues("Variables")
+            .Where(pair => pair.Value.StartsWith(flagsOnly ? "runtime:bool:" : "runtime:", StringComparison.OrdinalIgnoreCase))
+            .Select(pair => pair.Key);
+
+    internal static IEnumerable<string> RuntimeSymbols(ScriptDocument script)
+    {
+        return ExpressionVocabulary.BuiltIns
+            .Concat(RuntimeVariables(script))
+            .Concat(script.GetValues("Computed").Keys.Select(key => "Computed." + key))
+            .Concat(Items(script, "Components").Select(item => "Component." + Id(item)))
+            .Concat(Items(script, "Tasks").Select(item => "Task." + Id(item)));
+    }
+
     internal static string[] EditorChoices(ScriptDocument script, string section, string key)
     {
         var group = Group(section);
@@ -98,38 +116,42 @@ internal static class ProjectOutline
                 DesignerHierarchy.IsContainer(script, other) && !DesignerHierarchy.IsLocked(script, other) &&
                 (UsesLayout(script) || script.Get(other, "Page") == script.Get(section, "Page"))).Select(Id)];
         }
-        if (UsesLayout(script) && group == "Controls")
+        if (!UsesLayout(script) || group != "Controls")
         {
-            if (key == "Source" && type == "Icon")
-            {
-                return ["", "Check", "Info", "Warning", "Folder", "Package"];
-            }
-            if (key == "Binding")
-            {
-                var runtime = script.GetValues("Variables").Where(pair => pair.Value.StartsWith("runtime:", StringComparison.OrdinalIgnoreCase));
-                var names = runtime.Select(pair => pair.Key);
-                var flags = runtime.Where(pair => pair.Value.StartsWith("runtime:bool:", StringComparison.OrdinalIgnoreCase)).Select(pair => pair.Key);
-                return type switch
-                {
-                    "Text" => ["", "ProductName", "Version", "Publisher", "PageTitle", "PageDescription", "PageText", "Directory",
-                        "Operation", "Status", "Error", .. names],
-                    "Image" => ["", "Logo", "Banner"],
-                    "TextBox" or "ComboBox" => ["", "Directory", .. names],
-                    "DirectoryPicker" => ["", "Directory"],
-                    "CheckBox" or "RadioButton" => ["", "DesktopShortcut", "StartMenuShortcut", "AllUsers", "LaunchApplication",
-                        .. flags, .. Items(script, "Tasks").Select(item => "Task." + Id(item)),
-                        .. Items(script, "Components").Select(item => "Component." + Id(item))],
-                    "Button" => ["", .. flags],
-                    _ => []
-                };
-            }
+            return Choices(script, group, key);
         }
-        return Choices(script, group, key);
+        return key switch
+        {
+            "Source" when type == "Icon" => ["", "Check", "Info", "Warning", "Folder", "Package"],
+            "Binding" => BindingChoices(script, type),
+            _ => Choices(script, group, key)
+        };
+    }
+
+    private static string[] BindingChoices(ScriptDocument script, string type)
+    {
+        if (type == "Text")
+        {
+            string[] builtIns = ["ProductName", "Version", "Publisher", "PageTitle", "PageDescription", "PageText",
+                "Operation", "Status", "Error"];
+            return ["", .. builtIns.Union(RuntimeSymbols(script), StringComparer.OrdinalIgnoreCase)];
+        }
+        return type switch
+        {
+            "Image" => ["", "Logo", "Banner"],
+            "TextBox" or "ComboBox" => ["", "Directory", .. RuntimeVariables(script)],
+            "DirectoryPicker" => ["", "Directory"],
+            "CheckBox" or "RadioButton" => ["", "DesktopShortcut", "StartMenuShortcut", "AllUsers", "LaunchApplication",
+                .. RuntimeVariables(script, flagsOnly: true), .. Items(script, "Tasks").Select(item => "Task." + Id(item)),
+                .. Items(script, "Components").Select(item => "Component." + Id(item))],
+            "Button" => ["", .. RuntimeVariables(script, flagsOnly: true)],
+            _ => []
+        };
     }
 
     internal static string[] Choices(ScriptDocument script, string group, string key) => (group, key) switch
     {
-        ("Variables", _) => [],
+        ("Variables" or "Computed", _) => [],
         ("Pages", "Type") when UsesLayout(script) => [.. LayoutVocabulary.Pages],
         ("Pages", "Type") => Pages,
         ("Controls", "Type") when UsesLayout(script) => [.. LayoutVocabulary.Controls],
@@ -150,6 +172,8 @@ internal static class ProjectOutline
         ("Controls", "Page") => ["", .. Items(script, "Pages").Select(Id)],
         ("Controls", "Orientation") => ["", "Vertical", "Horizontal"],
         ("Actions", "Type") => ["Launch", "AddToPath"],
+        ("UninstallActions", "Type") => ["RemoveDirectory"],
+        ("UninstallActions", "Root") => ["ProductAppData"],
         ("Shortcuts", "Location") => ["Desktop", "StartMenu"],
         ("Registry", "Type") => ["String", "DWord"],
         ("Languages", "Default") => ["", "zh-CN", "en-US", "ja-JP"],
@@ -204,12 +228,11 @@ internal static class ProjectOutline
                 _ => true
             });
         }
-        var keys = includeExisting ? allowed.Concat(script.GetValues(section).Keys) : allowed;
-        if (group is "Window" or "Pages" or "Controls" or "Components" or "Tasks")
-        {
-            keys = keys.Concat(allowed.Where(key => key is "Title" or "StepTitle" or "Description" or "Text" or "Name")
-                .SelectMany(key => new[] { $"{key}.zh-CN", $"{key}.en-US", $"{key}.ja-JP" }));
-        }
-        return keys.Distinct(StringComparer.OrdinalIgnoreCase);
+        var fields = allowed as IReadOnlyList<string> ?? allowed.ToArray();
+        var keys = includeExisting ? fields.Concat(script.GetValues(section).Keys) : fields;
+        var localized = fields.Where(key => ExpressionVocabulary.SupportsInterpolation(group, key) ||
+            (group, key) is ("Components" or "Tasks", "Name") or ("Uninstall", "CleanupText"));
+        return keys.Concat(localized.SelectMany(key => new[] { $"{key}.zh-CN", $"{key}.en-US", $"{key}.ja-JP" }))
+            .Distinct(StringComparer.OrdinalIgnoreCase);
     }
 }

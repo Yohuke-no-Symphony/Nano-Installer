@@ -1,5 +1,5 @@
 <UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:s="using:NanoInstaller.Studio" x:Class="NanoInstaller.Studio.FieldEditor"
+             xmlns:s="using:NanoInstaller.Studio" xmlns:icons="using:Material.Icons.Avalonia" x:Class="NanoInstaller.Studio.FieldEditor"
              x:DataType="s:StudioViewModel">
   <UserControl.Resources>
     <s:SectionIdConverter x:Key="SectionId"/>
@@ -42,6 +42,10 @@
         <TextBlock Grid.Row="0" Grid.Column="0" Classes="fieldKey" Text="{Binding DisplayName}" Foreground="{DynamicResource StudioMuted}"
                    VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Key}"/>
         <StackPanel Grid.Row="0" Grid.Column="2" Orientation="Horizontal" Spacing="3" VerticalAlignment="Center">
+          <Button Command="{Binding Remove}" IsVisible="{Binding CanRemove}" Padding="6,3" Background="Transparent"
+                  ToolTip.Tip="{Binding Labels.Remove}" AutomationProperties.Name="{Binding Labels.Remove}">
+            <icons:MaterialIcon Kind="DeleteOutline" Width="15" Height="15"/>
+          </Button>
           <Button Command="{Binding BrowseFile}" ToolTip.Tip="{Binding Labels.BrowseFile}" AutomationProperties.Name="{Binding Labels.BrowseFile}" IsVisible="{Binding CanBrowseFile}" Padding="6,3">
             <PathIcon Width="13" Height="13" Data="M4,1 L14,1 L20,7 L20,23 L4,23 Z M6,3 L6,21 L18,21 L18,9 L12,9 L12,3 Z M14,4 L14,7 L17,7 Z"/>
           </Button>
@@ -96,23 +100,21 @@
       </Style>
     </ContainerQuery>
   </UserControl.Styles>
-  <Grid>
-    <Grid RowDefinitions="Auto,*" IsVisible="{Binding IsCollection}" RowSpacing="10">
-      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6" Margin="0,6,8,0" IsEnabled="{Binding CanEdit}">
-        <TextBox Text="{Binding NewId,Mode=TwoWay}" PlaceholderText="{Binding Labels.Name}" VerticalContentAlignment="Center"/>
-        <Button Grid.Column="1" Content="{Binding Labels.Add}" Command="{Binding AddCommand}"/>
-      </Grid>
-      <ListBox Grid.Row="1" ItemsSource="{Binding Children}" Background="Transparent" BorderThickness="0">
-        <ListBox.ItemTemplate>
-          <DataTemplate x:DataType="x:String">
-            <Button Content="{Binding Converter={StaticResource SectionId}}" ToolTip.Tip="{Binding}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
-                    Command="{Binding $parent[s:FieldEditor].((s:StudioViewModel)DataContext).SelectCommand}" CommandParameter="{Binding}"
-                    Background="{DynamicResource StudioBackground}" BorderThickness="0"/>
-          </DataTemplate>
-        </ListBox.ItemTemplate>
-      </ListBox>
+  <Grid RowDefinitions="Auto,*">
+    <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6" Margin="0,6,8,10" IsEnabled="{Binding CanEdit}" IsVisible="{Binding ShowAddEntry}">
+      <TextBox Text="{Binding NewId,Mode=TwoWay}" PlaceholderText="{Binding Labels.Name}" VerticalContentAlignment="Center"/>
+      <Button Grid.Column="1" Content="{Binding Labels.Add}" Command="{Binding AddCommand}"/>
     </Grid>
-    <ScrollViewer IsVisible="{Binding !IsCollection}" HorizontalScrollBarVisibility="Disabled">
+    <ListBox Grid.Row="1" ItemsSource="{Binding Children}" IsVisible="{Binding IsCollection}" Background="Transparent" BorderThickness="0">
+      <ListBox.ItemTemplate>
+        <DataTemplate x:DataType="x:String">
+          <Button Content="{Binding Converter={StaticResource SectionId}}" ToolTip.Tip="{Binding}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                  Command="{Binding $parent[s:FieldEditor].((s:StudioViewModel)DataContext).SelectCommand}" CommandParameter="{Binding}"
+                  Background="{DynamicResource StudioBackground}" BorderThickness="0"/>
+        </DataTemplate>
+      </ListBox.ItemTemplate>
+    </ListBox>
+    <ScrollViewer Grid.Row="1" IsVisible="{Binding !IsCollection}" HorizontalScrollBarVisibility="Disabled">
       <StackPanel Margin="0,6,8,12">
         <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,12" ColumnSpacing="5" IsVisible="{Binding Designer.CanRename}">
           <TextBox Text="{Binding Designer.Identifier,Mode=TwoWay}" PlaceholderText="{Binding Labels.Name}" VerticalContentAlignment="Center"/>

@@ -45,6 +45,7 @@ public static class InstallationState
             }
             InstallPaths.Child(directory, path);
         }
+        ProductDataCleanup.Validate(record);
     }
 
     internal static void Write<T>(string path, T value, JsonTypeInfo<T> type)

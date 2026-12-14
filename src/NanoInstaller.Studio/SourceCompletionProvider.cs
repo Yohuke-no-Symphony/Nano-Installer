@@ -1,4 +1,5 @@
 using System.Globalization;
+using NanoInstaller.Compiler;
 using NanoInstaller.Core;
 using NanoInstaller.Dsl;
 
@@ -52,7 +53,7 @@ internal static class SourceCompletionProvider
             {
                 valueEnd = valueStart + comment;
             }
-            return Values(source, caret, valueStart, valueEnd, script, section, key, explicitRequest);
+            return Values(source, caret, valueStart, valueEnd, script, section, key, quoted, explicitRequest);
         }
         var keys = ProjectOutline.Fields(script, section, includeExisting: false)
             .Where(key => script.Find(section, key) is not { } field || field.Line == row)
@@ -88,7 +89,7 @@ internal static class SourceCompletionProvider
     }
 
     private static SourceCompletionResult? Values(string source, int caret, int start, int end, ScriptDocument script,
-        string section, string key, bool explicitRequest)
+        string section, string key, bool quoted, bool explicitRequest)
     {
         if (caret < start || caret > end)
         {
@@ -109,6 +110,42 @@ internal static class SourceCompletionProvider
             return Match(source, caret, start, close, variables, explicitRequest);
         }
 
+        var group = ProjectOutline.Group(section);
+        var template = ExpressionVocabulary.SupportsInterpolation(group, key);
+        if (template || group == "Computed" ||
+            key.Equals("Condition", StringComparison.OrdinalIgnoreCase) && ProjectCompiler.Fields(group).Contains("Condition"))
+        {
+            if (!InExpression(prefix, template, quoted))
+            {
+                return null;
+            }
+            var token = caret;
+            while (token > start && IsWordCharacter(source[token - 1]))
+            {
+                token--;
+            }
+            if (!explicitRequest && token == caret && caret != start &&
+                source[caret - 1] is not ('{' or '(' or ',' or '!' or '=' or '>' or '<' or '&' or '|'))
+            {
+                return null;
+            }
+            var symbols = ProjectOutline.RuntimeSymbols(script);
+            if (group == "Computed")
+            {
+                symbols = symbols.Where(name => !name.Equals("Computed." + key, StringComparison.OrdinalIgnoreCase));
+            }
+            else if (group is not ("Pages" or "Controls" or "Window"))
+            {
+                symbols = symbols.Where(name => !ExpressionVocabulary.IsDisplayOnly(name));
+                if (group == "UninstallActions")
+                {
+                    symbols = symbols.Append("Uninstall.Cleanup");
+                }
+            }
+            var options = symbols.Concat(ExpressionVocabulary.Functions).Append("true").Append("false");
+            return Match(source, caret, token, WordEnd(source, token, end), options, explicitRequest);
+        }
+
         var field = ProjectOutline.Fields(script, section, includeExisting: false)
             .FirstOrDefault(candidate => candidate.Equals(key, StringComparison.OrdinalIgnoreCase));
         if (field is null)
@@ -125,6 +162,49 @@ internal static class SourceCompletionProvider
             start = end - source.AsSpan(start, end - start).TrimStart().Length;
         }
         return Match(source, caret, start, WordEnd(source, start, end), choices, explicitRequest);
+    }
+
+    private static bool InExpression(ReadOnlySpan<char> prefix, bool template, bool quoted)
+    {
+        var active = !template;
+        var quote = '\0';
+        for (var index = 0; index < prefix.Length; index++)
+        {
+            var current = prefix[index];
+            if (quoted && current == '"' && index + 1 < prefix.Length && prefix[index + 1] == '"')
+            {
+                index++;
+            }
+            if (!active)
+            {
+                if (prefix[index..].StartsWith("{{{{"))
+                {
+                    index += 3;
+                }
+                else if (prefix[index..].StartsWith("{{"))
+                {
+                    active = true;
+                    index++;
+                }
+            }
+            else if (quote != '\0')
+            {
+                if (current == quote)
+                {
+                    quote = '\0';
+                }
+            }
+            else if (current is '\'' or '"')
+            {
+                quote = current;
+            }
+            else if (template && prefix[index..].StartsWith("}}"))
+            {
+                active = false;
+                index++;
+            }
+        }
+        return active && quote == '\0';
     }
 
     private static IEnumerable<string> Choices(ScriptDocument script, string section, string field)
@@ -161,9 +241,12 @@ internal static class SourceCompletionProvider
         return end;
     }
 
+    private static bool IsWordCharacter(char value, bool allowDot = true) =>
+        char.IsAsciiLetterOrDigit(value) || value is '-' or '_' || allowDot && value == '.';
+
     private static int WordEnd(string source, int index, int end, bool allowDot = true)
     {
-        while (index < end && (char.IsAsciiLetterOrDigit(source[index]) || source[index] is '-' or '_' || allowDot && source[index] == '.'))
+        while (index < end && IsWordCharacter(source[index], allowDot))
         {
             index++;
         }

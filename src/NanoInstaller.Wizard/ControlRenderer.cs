@@ -2,15 +2,22 @@ using System.Globalization;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
-using Avalonia.Media;
 using NanoInstaller.Core;
 
 namespace NanoInstaller.Wizard;
 
-internal sealed class ControlRenderer(WizardViewModel model)
+internal sealed class ControlRenderer
 {
-    private readonly Dictionary<string, string> variables = model.RuntimeValues();
+    private readonly WizardViewModel model;
+    private readonly LayoutControls controls;
+    private readonly List<Action> updates = [];
     private readonly HashSet<string> visited = new(StringComparer.OrdinalIgnoreCase);
+
+    internal ControlRenderer(WizardViewModel model)
+    {
+        this.model = model;
+        controls = new(model, updates);
+    }
 
     internal Control? Build()
     {
@@ -28,16 +35,38 @@ internal sealed class ControlRenderer(WizardViewModel model)
             Canvas.SetLeft(control, x);
             Canvas.SetTop(control, y);
             canvas.Children.Add(control);
-            canvas.MinHeight = Math.Max(canvas.MinHeight, y + Number(item, "Height", 48));
         }
+        updates.Add(() => canvas.MinHeight = canvas.Children.Where(child => child.IsVisible)
+            .Select(child => Canvas.GetTop(child) + (double.IsNaN(child.Height) ? 48 : child.Height))
+            .DefaultIfEmpty().Max());
         return canvas;
+    }
+
+    internal void Update()
+    {
+        if (controls.Updating)
+        {
+            return;
+        }
+        controls.Updating = true;
+        try
+        {
+            foreach (var update in updates)
+            {
+                update();
+            }
+        }
+        finally
+        {
+            controls.Updating = false;
+        }
     }
 
     private IEnumerable<PlanItem> Children(string parent)
     {
         return model.Plan.Controls.Where(item => item.Get("Parent").Equals(parent, StringComparison.OrdinalIgnoreCase)
-            && (parent != "" || item.Get("Page").Equals(model.PageId, StringComparison.OrdinalIgnoreCase))
-            && ConditionEvaluator.Evaluate(item.Get("Condition"), variables)).OrderBy(WizardViewModel.Order);
+            && (parent != "" || item.Get("Page").Equals(model.PageId, StringComparison.OrdinalIgnoreCase)))
+            .OrderBy(WizardViewModel.Order);
     }
 
     private Control Render(PlanItem item)
@@ -46,20 +75,21 @@ internal sealed class ControlRenderer(WizardViewModel model)
         {
             throw new InvalidDataException($"Cyclic control tree at {item.Id}.");
         }
-        var title = model.Localized(item, "Text", item.Id);
-        var key = item.Get("Binding");
-        Control control = item.Get("Type") switch
+        var type = item.Get("Type");
+        if (type is "Text" or "CheckBox" or "RadioButton" && !item.Values.ContainsKey("Text"))
+        {
+            item = item with { Values = new(item.Values, StringComparer.OrdinalIgnoreCase) { ["Text"] = item.Id } };
+        }
+        var control = type switch
         {
             "Grid" or "StackPanel" or "Border" => Container(item),
-            "Button" => Button(item, title),
-            "TextBox" => Input(key, model.Localized(item, "Text", "")),
-            "DirectoryPicker" => Picker(),
-            "Image" => new Image { Source = model.Image(item.Get("Source")), Stretch = Stretch.Uniform },
-            "CheckBox" or "RadioButton" => Check(item, title, key),
-            "ProgressBar" => Progress(),
-            "ComponentList" => ComponentList(),
-            _ => new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap }
+            "Button" => Button(item),
+            _ => controls.Create(item)
         };
+        if (item.Get("Condition") is { Length: > 0 } condition)
+        {
+            updates.Add(() => control.IsVisible = model.State.Matches(condition));
+        }
         control.Tag = item.Id;
         control.Width = Number(item, "Width", double.NaN);
         control.Height = Number(item, "Height", double.NaN);
@@ -84,12 +114,8 @@ internal sealed class ControlRenderer(WizardViewModel model)
         if (item.Get("Type") == "Grid")
         {
             var grid = new Grid { RowSpacing = 6 };
-            foreach (var child in children)
-            {
-                Grid.SetRow(child, grid.RowDefinitions.Count);
-                grid.RowDefinitions.Add(new(GridLength.Auto));
-                grid.Children.Add(child);
-            }
+            grid.Children.AddRange(children);
+            updates.Add(() => ArrangeRows(grid));
             return grid;
         }
         var stack = new StackPanel
@@ -102,9 +128,30 @@ internal sealed class ControlRenderer(WizardViewModel model)
             ? new Border { Background = model.Panel, CornerRadius = new(8), Padding = new(8), Child = stack } : stack;
     }
 
-    private Button Button(PlanItem item, string title)
+    private static void ArrangeRows(Grid grid)
     {
-        var button = new Button { Content = title };
+        var row = 0;
+        foreach (var child in grid.Children)
+        {
+            if (child.IsVisible)
+            {
+                Grid.SetRow(child, row++);
+            }
+        }
+        while (grid.RowDefinitions.Count < row)
+        {
+            grid.RowDefinitions.Add(new(GridLength.Auto));
+        }
+        while (grid.RowDefinitions.Count > row)
+        {
+            grid.RowDefinitions.RemoveAt(grid.RowDefinitions.Count - 1);
+        }
+    }
+
+    private Button Button(PlanItem item)
+    {
+        var button = new Button();
+        updates.Add(() => button.Content = model.Localized(item, "Text", item.Id));
         button.Command = item.Get("Action") switch
         {
             "Back" => model.BackCommand,
@@ -113,55 +160,6 @@ internal sealed class ControlRenderer(WizardViewModel model)
             _ => model.NextCommand
         };
         return button;
-    }
-
-    private Control Input(string key, string text)
-    {
-        var box = new TextBox { Text = model.GetValue(key, text), IsEnabled = key != "Directory" || model.CanChangeLocation };
-        box.TextChanged += (_, _) => model.SetValue(key, box.Text ?? "");
-        return box;
-    }
-
-    private Control Check(PlanItem item, string title, string key)
-    {
-        Avalonia.Controls.Primitives.ToggleButton box = item.Get("Type") == "CheckBox"
-            ? new CheckBox() : new RadioButton { GroupName = item.Get("Group", "Selection") };
-        box.Content = title;
-        box.IsEnabled = key != "AllUsers" || model.CanChangeLocation;
-        box.IsChecked = bool.TryParse(model.GetValue(key, item.Get("Checked")), out var value) && value;
-        box.IsCheckedChanged += (_, _) => model.SetValue(key, (box.IsChecked == true).ToString());
-        return box;
-    }
-
-    private Control Picker()
-    {
-        var grid = new Grid { ColumnDefinitions = new("*,Auto"), ColumnSpacing = 6, IsEnabled = model.CanChangeLocation };
-        var browse = new Button { Content = model.Labels.Browse, Command = model.BrowseCommand };
-        Grid.SetColumn(browse, 1);
-        var input = new TextBox();
-        input.Bind(TextBox.TextProperty, Avalonia.Data.CompiledBinding.Create((WizardViewModel source) => source.Directory, model, mode: Avalonia.Data.BindingMode.TwoWay));
-        grid.Children.Add(input);
-        grid.Children.Add(browse);
-        return grid;
-    }
-
-    private Control Progress()
-    {
-        var progress = new ProgressBar { Maximum = 1, Foreground = model.Accent };
-        progress.Bind(ProgressBar.ValueProperty, Avalonia.Data.CompiledBinding.Create((WizardViewModel source) => source.Fraction, model));
-        return progress;
-    }
-
-    private Control ComponentList()
-    {
-        var panel = new StackPanel();
-        foreach (var choice in model.Components.Where(choice => choice.Visible))
-        {
-            var box = new CheckBox { Content = choice.Name, IsChecked = choice.Selected, IsEnabled = choice.IsEnabled };
-            box.IsCheckedChanged += (_, _) => choice.Selected = box.IsChecked == true;
-            panel.Children.Add(box);
-        }
-        return panel;
     }
 
     private static double Number(PlanItem item, string key, double fallback = 0)

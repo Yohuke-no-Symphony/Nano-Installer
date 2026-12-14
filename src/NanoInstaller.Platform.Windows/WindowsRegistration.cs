@@ -73,6 +73,9 @@ internal static class WindowsRegistration
         }
     }
 
+    internal static string InventoryHash(InstallRecord record) =>
+        Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(record, EngineJson.Default.InstallRecord)));
+
     internal static IEnumerable<RegistryEntry> Entries(InstallRecord? record)
     {
         if (record == null)
@@ -82,8 +85,7 @@ internal static class WindowsRegistration
         var key = Key(record.Id);
         var executable = InstallPaths.Child(record.Directory, record.EntryPoint);
         var uninstall = InstallPaths.Child(record.Directory, InstallPaths.UNINSTALLER);
-        yield return new(key, INVENTORY_HASH, Convert.ToHexString(SHA256.HashData(
-            JsonSerializer.SerializeToUtf8Bytes(record, EngineJson.Default.InstallRecord))));
+        yield return new(key, INVENTORY_HASH, InventoryHash(record));
         yield return new(key, "DisplayName", record.Name);
         yield return new(key, "DisplayVersion", record.Version);
         yield return new(key, "Publisher", record.Publisher);

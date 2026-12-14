@@ -11,8 +11,8 @@ internal sealed partial class WizardViewModel
     internal bool HasLayout => Plan.SchemaVersion == LayoutVocabulary.VERSION;
     internal bool IsDesign { get; private set; }
     internal string LayoutState { get; private set; } = "Ready";
-    internal string WindowTitle => Plan.Window.GetValueOrDefault($"Title.{Language}",
-        Plan.Window.GetValueOrDefault("Title", Name));
+    internal string WindowTitle => Plan.Window.TryGetValue($"Title.{Language}", out var title)
+        || Plan.Window.TryGetValue("Title", out title) ? State.Render(title) : Name;
 
     internal void DesignPage(string id, string? state)
     {

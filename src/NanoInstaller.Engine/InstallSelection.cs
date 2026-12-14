@@ -1,4 +1,3 @@
-using System.Globalization;
 using NanoInstaller.Core;
 
 namespace NanoInstaller.Engine;
@@ -7,56 +6,12 @@ internal static class InstallSelection
 {
     internal static InstallRecord Resolve(InstallPlan plan, IReadOnlyList<PackageFile> files, InstallOptions options)
     {
-        var values = new Dictionary<string, string>(plan.Variables, StringComparer.OrdinalIgnoreCase);
-        foreach (var (key, value) in options.Variables ?? [])
-        {
-            if (values.ContainsKey(key))
-            {
-                values[key] = value;
-            }
-        }
-        values["Scope"] = options.Scope;
-        values["Directory"] = options.Directory;
-        values["Language"] = options.Language ?? CultureInfo.CurrentUICulture.Name;
-        values["Task.DesktopShortcut"] = options.DesktopShortcut.ToString();
-        values["Task.StartMenuShortcut"] = options.StartMenuShortcut.ToString();
-        values["LaunchApplication"] = options.LaunchApplication.ToString();
-
-        void SetChoices(List<PlanItem> choices, string prefix, string[]? selected)
-        {
-            foreach (var item in choices)
-            {
-                var enabled = item.Get("Required").Equals("true", StringComparison.OrdinalIgnoreCase)
-                    || (selected?.Contains(item.Id, StringComparer.OrdinalIgnoreCase)
-                        ?? item.Get("Selected").Equals("true", StringComparison.OrdinalIgnoreCase));
-                values[prefix + item.Id] = enabled.ToString();
-            }
-        }
-
-        SetChoices(plan.Components, "Component.", options.Components);
-        SetChoices(plan.Tasks, "Task.", options.Tasks);
-
-        string[] Active(List<PlanItem> choices, string prefix)
-        {
-            var active = new List<string>();
-            foreach (var item in choices)
-            {
-                var key = prefix + item.Id;
-                if (bool.Parse(values[key]) && ConditionEvaluator.Evaluate(item.Get("Condition"), values))
-                {
-                    active.Add(item.Id);
-                }
-                else
-                {
-                    values[key] = "False";
-                }
-            }
-            return [.. active];
-        }
-
-        options = options with { Components = Active(plan.Components, "Component."), Tasks = Active(plan.Tasks, "Task.") };
+        var language = plan.ResolveLanguage(options.Language);
+        var state = new RuntimeState(new(plan), new(options.Directory, options.AllUsers, options.DesktopShortcut,
+            options.StartMenuShortcut, options.LaunchApplication, language, options.Components, options.Tasks, options.Variables));
+        options = options with { Components = state.Components, Tasks = state.Tasks, Language = language };
         bool Include(string component, string condition) =>
-            (component.Length == 0 || bool.Parse(values["Component." + component])) && ConditionEvaluator.Evaluate(condition, values);
+            (component.Length == 0 || bool.Parse(state.Get("Component." + component))) && state.Matches(condition);
         bool Included(PlanItem item) => Include(item.Get("Component"), item.Get("Condition"));
 
         var selectedFiles = files.Where(file => Include(file.Component, file.Condition)).ToArray();
@@ -114,7 +69,13 @@ internal static class InstallSelection
         }
         return new(plan.Get("Id"), plan.Get("Name"), plan.Get("Publisher"), plan.Get("Version"), plan.Get("FileVersion"),
             entry, options, [.. paths], [.. directories], selectedLinks, [.. plan.Registry.Where(Included)],
-            actions, selectedFiles.Sum(file => file.Size));
+            actions, selectedFiles.Sum(file => file.Size))
+        {
+            CleanupText = plan.Uninstall.Where(pair => pair.Key.Equals("CleanupText", StringComparison.OrdinalIgnoreCase)
+                || pair.Key.StartsWith("CleanupText.", StringComparison.OrdinalIgnoreCase))
+                .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase),
+            UninstallActions = [.. plan.UninstallActions.Where(item => state.AllowsCleanup(item.Get("Condition")))]
+        };
     }
 
     private static List<PlanItem> Defaults(InstallPlan plan, string entry)

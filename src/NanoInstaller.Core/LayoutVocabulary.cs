@@ -11,7 +11,7 @@ public static class LayoutVocabulary
         "Grid", "StackPanel", "Border", "Image", "Text", "Button", "RadioButton", "CheckBox",
         "TextBox", "DirectoryPicker", "ProgressBar", "ComponentList", "WrapPanel", "DockPanel", "Canvas",
         "ScrollViewer", "PageHost", "Icon", "Separator", "Spacer", "ComboBox", "ScopeSelector", "TaskList",
-        "ShortcutOptions", "StepList", "LanguageSelector", "StatusText", "ErrorText", "Summary", "LicenseViewer", "DiskSpace"
+        "ShortcutOptions", "StepList", "LanguageSelector", "StatusText", "ErrorText", "LicenseViewer", "DiskSpace"
     ];
     public static IReadOnlyList<string> Actions { get; } =
         ["Next", "Back", "Cancel", "Browse", "Install", "Finish", "Retry", "GoTo", "Toggle"];

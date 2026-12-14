@@ -84,6 +84,15 @@ Required=App.exe
 Legacy=NSIS
 RegistryId=__ID__
 
+[Uninstall]
+CleanupText=Also remove my test data
+
+[UninstallActions.Profile]
+Type=RemoveDirectory
+Root=ProductAppData
+Target=.
+Condition=Uninstall.Cleanup
+
 [Shortcuts.Menu]
 Location=StartMenu
 Name=__ID__/App
@@ -255,7 +264,9 @@ $obsolete = Join-Path $payload 'obsolete.txt'
 $personal = Join-Path $destination 'personal.txt'
 $version = Join-Path $destination 'version.txt'
 $receipt = Join-Path $destination '.nano-install.json'
-foreach ($path in @($workspace, $destination, $unsafe, $desktop, $menu, $registration, $custom))
+$profileRoot = Join-Path ([Environment]::GetFolderPath('ApplicationData')) $id
+$profileFile = Join-Path $profileRoot 'preferences.json'
+foreach ($path in @($workspace, $destination, $unsafe, $desktop, $menu, $registration, $custom, $profileRoot))
 {
     if (Test-Path -LiteralPath $path)
     {
@@ -266,6 +277,8 @@ foreach ($path in @($workspace, $destination, $unsafe, $desktop, $menu, $registr
 try
 {
     $null = [IO.Directory]::CreateDirectory($payload)
+    $null = [IO.Directory]::CreateDirectory($profileRoot)
+    [IO.File]::WriteAllText($profileFile, 'preserve')
     Copy-Item -LiteralPath (Join-Path ([Environment]::SystemDirectory) 'cmd.exe') -Destination (Join-Path $payload 'App.exe')
     [IO.File]::WriteAllText($obsolete, 'v1')
     [IO.File]::WriteAllText((Join-Path $payload 'version.txt'), 'one')
@@ -349,6 +362,27 @@ try
         {
             throw 'Upgrade did not preserve the right files and preferences.'
         }
+        $inventory = [IO.File]::ReadAllText($receipt)
+        $record = $inventory | ConvertFrom-Json
+        if ($record.UninstallActions.Count -ne 1 -or $record.UninstallActions[0].Values.Root -ne 'ProductAppData' -or
+            $record.CleanupText.CleanupText -ne 'Also remove my test data' -or [IO.File]::ReadAllText($profileFile) -ne 'preserve')
+        {
+            throw 'Upgrade lost the uninstall declaration or modified user data.'
+        }
+        try
+        {
+            [IO.File]::WriteAllText($receipt, $inventory.Replace('Also remove my test data', 'Changed cleanup label'))
+            Invoke-TestProcess $uninstaller "/S /$Scope _?=$destination" -ExpectFailure
+            if (!(Test-Path -LiteralPath $registration) -or !(Test-Path -LiteralPath $version) -or
+                [IO.File]::ReadAllText($profileFile) -ne 'preserve')
+            {
+                throw 'Uninstall changed data after a receipt mismatch.'
+            }
+        }
+        finally
+        {
+            [IO.File]::WriteAllText($receipt, $inventory)
+        }
         Invoke-TestProcess $uninstaller "/S /$Scope _?=$destination"
         for ($i = 0; $i -lt 100 -and (Test-Path -LiteralPath $uninstaller); $i++)
         {
@@ -356,7 +390,7 @@ try
         }
         if ((Test-Path -LiteralPath $registration) -or (Test-Path -LiteralPath $custom) -or
             (Get-FileHash -LiteralPath $desktop).Hash -ne $personalLinkHash -or (Test-Path -LiteralPath $menu) -or @(Get-ChildItem -LiteralPath $destination -Force).Count -ne 1 -or
-            [IO.File]::ReadAllText($personal) -ne 'mine')
+            [IO.File]::ReadAllText($personal) -ne 'mine' -or [IO.File]::ReadAllText($profileFile) -ne 'preserve')
         {
             throw 'Uninstall left owned state or removed personal data.'
         }
@@ -372,7 +406,7 @@ finally
     {
         Remove-ItemProperty -LiteralPath $pending -Name "Pending-$id" -ErrorAction SilentlyContinue
     }
-    foreach ($path in @($registration, $custom, $desktop, $menu, $destination, $unsafe, $workspace))
+    foreach ($path in @($registration, $custom, $desktop, $menu, $destination, $unsafe, $workspace, $profileRoot))
     {
         if (Test-Path -LiteralPath $path)
         {

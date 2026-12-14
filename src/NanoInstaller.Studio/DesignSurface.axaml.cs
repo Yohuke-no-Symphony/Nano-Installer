@@ -144,7 +144,7 @@ public sealed partial class DesignSurface : UserControl, IDisposable
         }
         var container = LayoutVocabulary.Containers.Contains(type);
         var size = new Size(container || type == "DirectoryPicker" ? 360 : 180,
-            container || type is "ComponentList" or "Summary" or "LicenseViewer" or "StepList" ? 120 : 38);
+            container || type is "ComponentList" or "LicenseViewer" or "StepList" ? 120 : 38);
         return placement?.Resolve(point, size, model.SnapOptions(modifiers));
     }
 

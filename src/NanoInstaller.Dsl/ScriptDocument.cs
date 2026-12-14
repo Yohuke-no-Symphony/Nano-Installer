@@ -66,7 +66,12 @@ public sealed partial class ScriptDocument
                 return;
             }
             var offset = field.ValueColumn - 1;
-            var replacement = field.Text[..offset] + encoded + field.Text[(offset + field.ValueLength)..];
+            var end = offset + field.ValueLength;
+            if (encoded.Length == 0 && end < field.Text.Length)
+            {
+                encoded = "\"\"";
+            }
+            var replacement = field.Text[..offset] + encoded + field.Text[end..];
             if (field.ValueLength == 0 && field.Comment.Length > 0)
             {
                 replacement = replacement.Insert(offset + encoded.Length, " ");

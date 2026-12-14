@@ -5,8 +5,10 @@ using NanoInstaller.Dsl;
 
 namespace NanoInstaller.Compiler;
 
-internal sealed partial class PlanValidator(ScriptDocument script, InstallPlan plan, ISet<string>? layoutReferences = null)
+internal sealed partial class PlanValidator(ScriptDocument script, InstallPlan plan,
+    ProjectVariables projectVariables, ISet<string>? layoutReferences = null)
 {
+    private ExpressionProgram expressions = null!;
     private readonly Dictionary<string, string> variables = new(plan.Variables, StringComparer.OrdinalIgnoreCase)
     {
         ["Scope"] = "CurrentUser", ["Directory"] = "", ["Language"] = "en-US",
@@ -28,6 +30,7 @@ internal sealed partial class PlanValidator(ScriptDocument script, InstallPlan p
                 throw script.Error("Tasks." + item.Id, null, new("Diagnostic.ReservedTask", "Reserved task identifier."));
             }
         }
+        CheckExpressions();
         CheckConditions("Tasks", plan.Tasks);
         CheckConditions("Components", plan.Components);
         CheckConditions("Pages", plan.Pages);
@@ -37,6 +40,7 @@ internal sealed partial class PlanValidator(ScriptDocument script, InstallPlan p
         CheckConditions("Shortcuts", plan.Shortcuts);
         CheckConditions("Registry", plan.Registry);
         CheckConditions("Actions", plan.Actions);
+        CheckConditions("UninstallActions", plan.UninstallActions);
         foreach (var (group, choices) in new[] { ("Tasks", plan.Tasks), ("Components", plan.Components) })
         {
             foreach (var item in choices)
@@ -55,16 +59,17 @@ internal sealed partial class PlanValidator(ScriptDocument script, InstallPlan p
             var section = $"{group}.{item.Id}";
             try
             {
-                var presentation = group is "Tasks" or "Components" or "Pages" or "Controls";
-                ConditionEvaluator.Evaluate(item.Get("Condition"), variables, presentation ? layoutReferences : null);
-                if (group == "Controls" && item.Get("Binding") is { Length: > 0 } binding)
+                var layout = group is "Tasks" or "Components" or "Pages" or "Controls";
+                expressions.CheckCondition(item.Get("Condition"), group is "Pages" or "Controls",
+                    group == "UninstallActions", layout ? layoutReferences : null);
+                if (layoutReferences != null && group == "Controls" && item.Get("Binding") is { Length: > 0 } binding)
                 {
-                    layoutReferences?.Add(binding);
+                    expressions.CollectBinding(binding, layoutReferences);
                 }
             }
             catch (FormatException error)
             {
-                throw script.WrapError(section, "Condition", "NS240", error);
+                throw script.WrapError(section, "Condition", "NS240", error, projectVariables);
             }
             var component = item.Get("Component");
             if (component.Length > 0 && !variables.ContainsKey("Component." + component))
@@ -305,6 +310,27 @@ internal sealed partial class PlanValidator(ScriptDocument script, InstallPlan p
             if (item.Get("Type") == "DWord" && !uint.TryParse(item.Get("Value"), NumberStyles.None, CultureInfo.InvariantCulture, out _))
             {
                 throw script.Error(section, "Value", new("Diagnostic.UnsignedInteger", "Expected an unsigned 32-bit integer."));
+            }
+        }
+        if (plan.UninstallActions.Count > 0)
+        {
+            Required("Uninstall", plan.Uninstall, "CleanupText");
+        }
+        foreach (var item in plan.UninstallActions)
+        {
+            var section = "UninstallActions." + item.Id;
+            Required(section, item.Values, "Type");
+            Required(section, item.Values, "Root");
+            Choice(section, item.Values, "Type", "RemoveDirectory");
+            Choice(section, item.Values, "Root", "ProductAppData");
+            var target = Required(section, item.Values, "Target");
+            try
+            {
+                WindowsPath.CleanupTarget(target);
+            }
+            catch (InvalidDataException error)
+            {
+                throw script.WrapError(section, "Target", "NS230", error);
             }
         }
         foreach (var item in plan.Actions)

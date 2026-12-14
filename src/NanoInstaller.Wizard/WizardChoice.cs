@@ -21,10 +21,10 @@ internal sealed partial class WizardChoice : ObservableObject
     public bool IsEnabled { get; }
     public bool Visible { get; private set; } = true;
 
-    internal void Update(string language, IReadOnlyDictionary<string, string> variables)
+    internal void Update(string language, bool visible)
     {
         Name = Item.Get($"Name.{language}", Item.Get("Name", Item.Id));
-        Visible = ConditionEvaluator.Evaluate(Item.Get("Condition"), variables);
+        Visible = visible;
         OnPropertyChanged(nameof(Name));
         OnPropertyChanged(nameof(Visible));
     }

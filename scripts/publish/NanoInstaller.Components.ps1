@@ -186,7 +186,12 @@ function New-NanoTemplate
     [IO.Directory]::Move("$Build/Setup", "$folder/runtime")
     $hashes = [ordered]@{}
     foreach ($file in Get-NanoInventory $folder) { $hashes[$file.Path] = $file.Sha256 }
-    [ordered]@{ protocol = 2; version = $ProductVersion; files = $hashes } | ConvertTo-Json -Depth 4 |
+    [ordered]@{
+        protocol = 2
+        version = $ProductVersion
+        capabilities = @('expressions', 'uninstallActions')
+        files = $hashes
+    } | ConvertTo-Json -Depth 4 |
         Set-Content -LiteralPath "$folder/template.json" -Encoding utf8NoBOM
     return $folder
 }

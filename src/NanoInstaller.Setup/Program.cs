@@ -40,7 +40,8 @@ internal static class Program
             }
             var options = new WizardOptions(defaults.Directory, defaults.AllUsers, defaults.DesktopShortcut,
                 defaults.LaunchApplication, defaults.StartMenuShortcut, defaults.Components, defaults.Tasks, defaults.Variables, defaults.Language);
-            var request = new WizardRequest(reader.Plan, options, workflow.IsUpgrade, RequiredBytes: reader.Files.Sum(file => file.Size));
+            var request = new WizardRequest(reader.Plan, options, workflow.IsUpgrade, RequiredBytes: reader.Files.Sum(file => file.Size),
+                Environment: WizardEnvironment.Current());
             var app = new SetupApplication(request, workflow);
             AppBuilder.Configure(() => app).UsePlatformDetect().StartWithClassicDesktopLifetime([]);
             if (app.Installed == null)

@@ -49,6 +49,7 @@ public sealed class PackageReader : IDisposable
             }
             var index = JsonSerializer.Deserialize(bytes, PackageJson.Default.PackageIndex);
             if (index?.Plan?.SchemaVersion is not (1 or LayoutVocabulary.VERSION) ||
+                index.Plan.Computed == null || index.Plan.Uninstall == null || index.Plan.UninstallActions == null ||
                 index.Plan.Layout == null || index.Plan.Window == null || index.Plan.Styles == null ||
                 index.Plan.SchemaVersion == LayoutVocabulary.VERSION && index.Plan.Layout.GetValueOrDefault("Version") != "2" ||
                 index.RuntimeOffset < 0 ||

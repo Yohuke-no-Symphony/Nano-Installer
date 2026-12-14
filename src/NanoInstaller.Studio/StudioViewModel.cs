@@ -259,7 +259,8 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
     public bool ShowInspector => !IsConfig;
     public bool IsCollection => ProjectOutline.Multiple.Contains(Section);
     public string[] Children => IsCollection && Script is { } script ? [.. ProjectOutline.Items(script, Section)] : [];
-    public bool CanAdd => !IsCollection && (ProjectOutline.Multiple.Contains(Group) || Group == "Variables");
+    public bool CanAdd => !IsCollection && (ProjectOutline.Multiple.Contains(Group) || ProjectOutline.HasCustomKeys(Group));
+    public bool ShowAddEntry => IsCollection || ProjectOutline.HasCustomKeys(Group);
     public bool CanDelete => Section.Contains('.') && !Designer.Locked && Script is { } script &&
         !DesignerHierarchy.IsRoot(script, Section) && !(Group == "Controls" && script.Get(Section, "Type") == "PageHost");
     public bool CanMove => Group is "Controls" or "Pages" && CanDelete;
@@ -430,7 +431,16 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
         var labels = Labels;
         Fields = keys.Select(key => new StudioField(group, key, script.Get(section, key), ProjectOutline.EditorChoices(script, section, key),
             value => WriteField(section, key, value), () => GoTo(section, key),
-            folder => PickInputAsync(group, key, folder), Select, labels)).ToArray();
+            folder => PickInputAsync(group, key, folder), Select, labels,
+            ProjectOutline.HasCustomKeys(group) ? () => RemoveEntry(section, key) : null)).ToArray();
+    }
+
+    private void RemoveEntry(string section, string key)
+    {
+        if (CanEdit && Section == section && ProjectOutline.HasCustomKeys(Group))
+        {
+            document.Modify(copy => copy.Remove(section, key));
+        }
     }
 
     private void RefreshSelection()
@@ -456,7 +466,7 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
         }
         Designer.Refresh();
         RefreshFields(script, section, group);
-        foreach (var name in new[] { nameof(Section), nameof(SectionTitle), nameof(SectionName), nameof(Group), nameof(CanAdd), nameof(CanDelete), nameof(CanMove), nameof(IsCollection), nameof(Children) })
+        foreach (var name in new[] { nameof(Section), nameof(SectionTitle), nameof(SectionName), nameof(Group), nameof(CanAdd), nameof(ShowAddEntry), nameof(CanDelete), nameof(CanMove), nameof(IsCollection), nameof(Children) })
         {
             OnPropertyChanged(name);
         }
@@ -503,6 +513,12 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
         {
             if (!CanEdit || Script is not { } script || DesignerHierarchy.IsLocked(script, section))
             {
+                return;
+            }
+            if (ProjectOutline.HasCustomKeys(ProjectOutline.Group(section)))
+            {
+                writingField = true;
+                document.Modify(copy => copy.Set(section, key, value));
                 return;
             }
             if (UsesLayout && ProjectOutline.Group(section) == "Controls" && key == "Scope")
@@ -673,14 +689,19 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
         var section = group + "." + id;
         try
         {
-            if (group == "Variables")
+            if (ProjectOutline.HasCustomKeys(group))
             {
-                if (script.Find("Variables", id) is not null)
+                if (id.Contains('.'))
+                {
+                    throw new DiagnosticMessage("Error.Identifier", "Enter a unique, valid identifier.")
+                        .CreateException(text => new ArgumentException(text));
+                }
+                if (script.Find(group, id) is not null)
                 {
                     throw new DiagnosticMessage("Error.DuplicateVariable", "Duplicate variable {0}", id)
                         .CreateException(text => new ArgumentException(text));
                 }
-                document.Set("Variables", id, "build:string:");
+                document.Set(group, id, group == "Variables" ? "build:string:" : "''");
             }
             else
             {
@@ -697,6 +718,7 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
                         .Any(sectionName => script.Get(sectionName, "Type") == kind)) ?? "Options"),
                     "Controls" => ("Type", "Text"),
                     "Actions" => ("Type", "Launch"),
+                    "UninstallActions" => ("Type", "RemoveDirectory"),
                     "Directories" => ("Path", id),
                     "Files" => ("Source", "publish"),
                     "Shortcuts" => ("Location", "StartMenu"),
@@ -709,6 +731,12 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
                     if (group == "Controls")
                     {
                         copy.Set(section, "Page", pageId);
+                    }
+                    else if (group == "UninstallActions")
+                    {
+                        copy.Set(section, "Root", "ProductAppData");
+                        copy.Set(section, "Target", ".");
+                        copy.Set(section, "Condition", "Uninstall.Cleanup");
                     }
                 });
                 Select(section);
@@ -772,7 +800,7 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
             copy.Set(section, "Type", type);
             var container = LayoutVocabulary.Containers.Contains(type);
             copy.Set(section, "Width", container || type == "DirectoryPicker" ? "360" : "180");
-            copy.Set(section, "Height", container || type is "ComponentList" or "Summary" or "LicenseViewer" or "StepList" ? "120" : "38");
+            copy.Set(section, "Height", container || type is "ComponentList" or "LicenseViewer" or "StepList" ? "120" : "38");
             DesignerHierarchy.Place(copy, section, target);
             if (type is "Button" or "Text" or "CheckBox" or "RadioButton")
             {
@@ -908,13 +936,14 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
                 setup.Theme["Mode"] = PreviewMode == 1 ? "Light" : "Dark";
             }
             var all = setup.Get("Scope") == "AllUsers";
-            var directory = (all ? @"C:\Program Files\" : @"C:\Users\User\AppData\Local\Programs\") + setup.Get("DirectoryName", setup.Get("Name"));
+            var environment = WizardEnvironment.Preview;
+            var directory = environment.DefaultDirectory(all, setup.Get("DirectoryName", setup.Get("Name")));
             var options = new WizardOptions(directory, all, bool.Parse(setup.Get("DesktopShortcut", "false")),
                 bool.Parse(setup.Get("LaunchApplication", "true")), bool.Parse(setup.Get("StartMenuShortcut", "true")),
                 Language: setup.Languages.GetValueOrDefault("Default"));
             var revision = change;
             var snapshot = scan;
-            return new(setup, options, IsPreview: true,
+            return new(setup, options, IsPreview: true, RequiredBytes: plannedBytes, Environment: environment,
                 Resources: input.Resources.ToDictionary(item => item.TargetPath, item => item.SourcePath, StringComparer.OrdinalIgnoreCase),
                 BaseDirectory: DirectoryPath, OpenDefaultLogo: () => AssetLoader.Open(new("avares://NanoInstaller.Studio/Assets/NanoInstaller.png")),
                 Simulate: async (choices, token) =>
@@ -1012,6 +1041,10 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
             plannedBytes = total;
             actualBytes = 0;
             OnPropertyChanged(nameof(Statistics));
+            if (IsDesigner)
+            {
+                DesignChanged?.Invoke();
+            }
             var fileCount = entries.Length;
             AddOutput(labels => FormatStatistics(labels, fileCount, total, 0));
             if (package)

@@ -19,6 +19,8 @@ public sealed record InstallRecord(
     long Size)
 {
     public string[] OwnedDirectories { get; init; } = [];
+    public Dictionary<string, string> CleanupText { get; init; } = new(StringComparer.OrdinalIgnoreCase);
+    public PlanItem[] UninstallActions { get; init; } = [];
     public string Directory => Options.Directory;
     public bool AllUsers => Options.AllUsers;
 }

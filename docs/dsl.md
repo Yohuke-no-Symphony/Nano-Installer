@@ -53,6 +53,40 @@ nano-installer verify .\out\Acme-1.2.3-setup.exe
 - Declare `Name=build:type:default` or `Name=runtime:type:default` in `[Variables]`. Plain `Name=value` means a build-time string. Types are `string`, `path`, `bool` and signed 32-bit `int`. Boolean literals are `true` and `false`. Build-time references use `${Name}`. Repeated `--define Name=Value` arguments override defaults. Defaults may reference other build variables. Undefined names and cycles stop compilation.
 - Use runtime names directly in a binding or condition. The built-in condition values are `Scope`, `Directory`, `Language`, `LaunchApplication`, `Task.DesktopShortcut`, `Task.StartMenuShortcut`, `Component.Id` and `Task.Id`. Scope values are `CurrentUser` and `AllUsers`. The expression language supports quoted strings, booleans, integers, `!`, `&&`, `||`, parentheses, case-insensitive `==` and `!=`, and integer `<`, `<=`, `>` and `>=`. All references are checked, including both sides of boolean operators.
 
+## Runtime expressions
+
+Use `${Name}` for build variables and `{{expression}}` for runtime text. Supported fields are window `Title`, page `Title`, `StepTitle`, `Description`, `Text` and control `Text`, including all localized variants. The wizard selects the translation first. Write `{{{{` and `}}}}` to display literal `{{` and `}}`. Substituted user input is never parsed again.
+
+In layout 2, keep `[Pages.Summary]` with `Type=Summary`. Each review value is an editable control. The composite `Type=Summary` control has been removed. See `SummaryArea` in the [default template](../templates/Default.nsiw).
+
+```ini
+[Computed]
+IsMachine=Scope == 'AllUsers'
+DataPath=path(System.AppData, Product.Id)
+Shortcuts=join(' · ', if(Task.DesktopShortcut, 'Desktop', ''), if(Task.StartMenuShortcut, 'Start menu', ''))
+
+[Controls.ReviewScope]
+Type=Text
+Page=Summary
+Parent=SummaryArea
+Text={{Product.Name}} {{Product.Version}}
+Text.zh-CN={{Product.Name}} {{Product.Version}} · {{if(Computed.IsMachine, '所有用户', '仅当前用户')}}
+
+[Controls.ReviewSpace]
+Type=Text
+Page=Summary
+Parent=SummaryArea
+Condition=Disk.HasAvailable
+Text={{Install.Drive}} {{formatBytes(Disk.AvailableBytes)}}
+```
+
+- Define read-only values in `[Computed]` and refer to them as `Computed.Id` in expressions, conditions or a layout 2 text binding. Input controls and `Toggle` require writable bindings. Computed values, components and tasks allow forward references. Cycles and dependency chains over 64 levels are rejected. A hidden choice evaluates to false and remembers its previous selection when shown again.
+- Write expressions directly in `Condition` and `[Computed]`. Use `if(condition, yes, no)` with a Boolean condition and two branches of the same type. The compiler checks every branch and translation. Runtime evaluation takes only the selected branch and short-circuits `&&` and `||`. Quote strings with single quotes and double an embedded quote.
+- `path(base, segment, ...)` joins display paths using Windows separators. `join(separator, text, ...)` skips empty strings. `formatBytes(integer)` displays bytes in binary units. These functions perform no file operations.
+- Product values are `Product.Id`, `Product.Name`, `Product.Version` and `Product.Publisher`. Action, file and choice conditions can use these values, runtime variables, `Scope`, `Directory`, `Language`, launch settings and effective tasks and components.
+- Wizard-only values include `Install.DefaultDirectory`, `Install.Drive`, `Install.IsUpgrade`, `System.AppData`, `System.LocalAppData`, `System.ProgramFiles`, `Selection.Components` and `Selection.Tasks`. The latter two contain localized names of effective selections.
+- `Disk.RequiredBytes` gives the full package staging size and `Disk.AvailableBytes` gives free space on the destination drive. Guard their rows with `Disk.HasRequired` and `Disk.HasAvailable`. Studio simulates Windows directories and free space. It uses simulated requirements until a successful scan supplies actual file sizes. Disk values are also limited to the wizard.
+
 ## Product and files
 
 | Section | Fields and behavior |
@@ -82,7 +116,7 @@ Run `nano-installer init App.nsiw --template Modern`. Also available are `Classi
 
 Use `Grid`, `StackPanel`, `Border`, `Canvas`, `WrapPanel`, `DockPanel` or `ScrollViewer`. Grid tracks support `Rows=Auto,*,48` and `Columns=2*,*`. Set `Row`, `Column`, `RowSpan`, `ColumnSpan`, canvas `X` and `Y` or `Dock` as appropriate. `Visible=false` hides a subtree and `Locked=true` protects it from visual edits. Visibility also requires the `Condition` and comma-separated `State` filter to match.
 
-General controls include `Image`, `Text`, `Button`, `RadioButton`, `CheckBox`, `TextBox`, `ComboBox`, `Icon`, `Separator`, `Spacer` and `ProgressBar`. Text bindings include `ProductName`, `Version`, `Publisher`, `PageTitle`, `PageDescription`, `PageText`, `Directory`, `Operation`, `Status`, `Error` and runtime variables. Bind images to `Logo` or `Banner` or set `Source`. Installer controls include `DirectoryPicker`, `ScopeSelector`, `ComponentList`, `TaskList`, `ShortcutOptions`, `StepList`, `LanguageSelector`, `StatusText`, `ErrorText`, `Summary`, `LicenseViewer` and `DiskSpace`.
+General controls include `Image`, `Text`, `Button`, `RadioButton`, `CheckBox`, `TextBox`, `ComboBox`, `Icon`, `Separator`, `Spacer` and `ProgressBar`. Text bindings include `ProductName`, `Version`, `Publisher`, `PageTitle`, `PageDescription`, `PageText`, `Directory`, `Operation`, `Status`, `Error` and runtime variables. Bind images to `Logo` or `Banner` or set `Source`. Installer controls include `DirectoryPicker`, `ScopeSelector`, `ComponentList`, `TaskList`, `ShortcutOptions`, `StepList`, `LanguageSelector`, `StatusText`, `ErrorText`, `LicenseViewer` and `DiskSpace`.
 
 - In `Ready`, button actions include `Next`, `Back`, `GoTo` with `Target`, `Browse`, `Toggle` bound to a runtime bool, `Install` and `Cancel`. Navigation cannot bypass a license page. Include a `LicenseViewer` there.
 - Provide `Cancel` while `Installing`, `ErrorText`, `Retry` and `Cancel` when `Failed`, and `Finish` when `Finished`. Required actions must remain reachable without dynamic conditions. Optional `Progress` and `Finish` pages host progress and errors or completion. Otherwise the initiating page switches states in place.
@@ -129,8 +163,29 @@ Y=0
 | `[Registry.Id]` | `Key=Software\Vendor\Product`, `Name`, `Type=String` or `Type=DWord` and `Value`. Scope selects HKCU or HKLM. The uninstall registration is managed separately. Registry values and shortcut arguments support `{app}` and `{scope}`. |
 | `[Actions.Id]` | `Type=AddToPath` adds a packaged directory from `Target`, default `.`. `Type=Launch` selects a packaged executable, default entry point, with optional `Arguments` for the finish page. |
 | `[Upgrade]` | `Legacy=None` or `Legacy=NSIS`, `RegistryId` for the existing uninstall key and `AllowDowngrade=false`. Enable migration only for a matching product. |
-| `[Uninstall]` | `Name` and `CreateShortcut` customize the default Start menu uninstall link. |
+| `[Uninstall]` | `Name` and `CreateShortcut` customize the default Start menu uninstall link. Localize `CleanupText` for `[UninstallActions.Id]`. |
 | `[Output]` | `FileName` is a single `.exe` filename. `CompressionLevel` ranges from 0 to 9 and defaults to 5. |
 | `[Signing]` | Optional `Thumbprint` is a 40-digit certificate identifier. Set an RFC 3161 `TimestampUrl` with it. Fallbacks are `NANO_SIGN_THUMBPRINT` and `NANO_TIMESTAMP_URL`. `KeyEnvironment` names the environment variable pointing to a P-256 private PEM outside the payload. The default is `NANO_SIGN_KEY`. Detached signing requires a `Tag` and produces `.sig.json` alongside the installer. |
 
 For a real integration see [AegiNext](../examples/AegiNext.nsiw). Its icon and logo paths assume the project is in AegiNext's `scripts/publish` folder. When building the example elsewhere, override `Payload`, `Icon` and `Logo`. [Danmu Neo](../examples/DanmuNeo.nsiw) and [Danmu Panel](../examples/DanmuPanel.nsiw) assume the corresponding product's `Packaging/Windows` folder. [Nano Installer](../examples/NanoInstaller.nsiw) shows an optional PATH task.
+
+## Optional uninstall cleanup
+
+```ini
+[Uninstall]
+CleanupText=Permanently delete my settings and personal library
+CleanupText.zh-CN=永久删除我的设置和个人库
+CleanupText.ja-JP=自分の設定と個人ライブラリを完全に削除する
+
+[UninstallActions.UserData]
+Type=RemoveDirectory
+Root=ProductAppData
+Target=.
+Condition=Uninstall.Cleanup
+```
+
+`ProductAppData` resolves to the initiating user's `%APPDATA%\<Setup.Id>`. **`Target=.` permanently removes the whole product directory, including user-created files.** Use a fixed relative subdirectory such as `cache\preview` to narrow the scope. Absolute paths, parent traversal, wildcards, runtime substitutions and reparse points are rejected. The confirmation dialog lists the actual paths. Explain what data will be lost in `CleanupText`.
+
+Installation evaluates the conditions with effective choices and hypothetical consent to select eligible actions for the hashed receipt. All eligible actions share one initially unchecked checkbox. The original, unelevated process performs cleanup only after explicit consent and successful removal of the last installation, with no pending installation to recover. Silent uninstall, upgrades, recovery, cancellation, direct elevation and removal failures preserve data. Cleanup failures produce a separate warning.
+
+Rebuild the CLI and Windows templates together. Layout and protocol remain at 2. Template manifests must declare both `expressions` and `uninstallActions` capabilities.

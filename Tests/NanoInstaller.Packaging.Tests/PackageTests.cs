@@ -158,6 +158,7 @@ public sealed class PackageTests : IDisposable
         {
             version = TemplateCatalog.VERSION,
             protocol = TemplateCatalog.PROTOCOL,
+            capabilities = new[] { "expressions", "uninstallActions" },
             files
         }));
         var app = Path.Combine(root, "App.exe");

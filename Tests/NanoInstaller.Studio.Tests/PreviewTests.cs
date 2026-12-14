@@ -76,10 +76,12 @@ public sealed class PreviewTests
             Assert.Equal(2, studio.Files.Length);
             payload.Delete(true);
             var scanned = studio.CreatePreview()!;
+            Assert.Equal(12, scanned.RequiredBytes);
             await scanned.Simulate!(scanned.Defaults, TestContext.Current.CancellationToken);
             Assert.Contains(studio.Output, line => line.Detail.Contains("data.bin"));
             studio.Source += "\n; new revision";
             var edited = studio.CreatePreview()!;
+            Assert.Equal(0, edited.RequiredBytes);
             await edited.Simulate!(edited.Defaults, TestContext.Current.CancellationToken);
             Assert.DoesNotContain(studio.Output, line => line.Detail.Contains("data.bin"));
             Assert.Contains(studio.Output, line => line.Detail.Contains("MyApp.exe"));

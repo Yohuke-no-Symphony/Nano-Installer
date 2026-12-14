@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using NanoInstaller.Compiler;
 using NanoInstaller.Core;
@@ -61,7 +62,23 @@ internal sealed class LayoutTemplateStore(string directory)
             throw DiagnosticMessage.InvalidData("Error.ConvertFirst", "Convert this project to an editable layout first.");
         }
         var baseline = ScriptDocument.Parse(File.ReadAllText(ProjectTemplates.Resolve("Modern")));
+        var defaults = baseline.GetValues("Variables");
+        var aliases = BuildAliases(defaults, layout);
         var builder = new StringBuilder();
+        string RewriteBuildReferences(string value)
+        {
+            foreach (var (key, alias) in aliases)
+            {
+                value = value.Replace("${" + key + "}", "${" + alias + "}", StringComparison.OrdinalIgnoreCase);
+            }
+            return value;
+        }
+
+        void BaselineSection(string section)
+        {
+            Section(section, baseline.GetValues(section).ToDictionary(pair => pair.Key, pair => RewriteBuildReferences(pair.Value)));
+        }
+
         void Section(string section, IReadOnlyDictionary<string, string> fields)
         {
             if (fields.Count == 0)
@@ -91,12 +108,15 @@ internal sealed class LayoutTemplateStore(string directory)
                 Section(group + "." + item.Id, item.Values);
             }
         }
+        var variables = defaults.ToDictionary(pair => aliases.GetValueOrDefault(pair.Key, pair.Key),
+            pair => RewriteBuildReferences(pair.Value), StringComparer.OrdinalIgnoreCase);
         foreach (var (key, value) in layout.Variables)
         {
-            baseline.Set("Variables", key, $"runtime:{layout.VariableTypes[key]}:{value}");
+            variables.Add(key, $"runtime:{layout.VariableTypes[key]}:{value}");
         }
-        Section("Variables", baseline.GetValues("Variables"));
-        Section("Setup", baseline.GetValues("Setup"));
+        Section("Variables", variables);
+        Section("Computed", layout.Computed);
+        BaselineSection("Setup");
         Section("Languages", layout.Languages);
         Section("Theme", layout.Theme);
         Section("Window", layout.Window);
@@ -109,10 +129,27 @@ internal sealed class LayoutTemplateStore(string directory)
         foreach (var group in baseline.Sections.Where(x => x.StartsWith("Files.", StringComparison.Ordinal)
             || x.StartsWith("Shortcuts.", StringComparison.Ordinal) || x is "Upgrade" or "Output"))
         {
-            Section(group, baseline.GetValues(group));
+            BaselineSection(group);
         }
         var text = builder.ToString();
         ProjectCompiler.CompileDesign(text, baseDirectory: AppContext.BaseDirectory);
         return ScriptDocument.Parse(text);
+    }
+
+    private static Dictionary<string, string> BuildAliases(IReadOnlyDictionary<string, string> defaults, InstallPlan layout)
+    {
+        var reserved = defaults.Keys.Concat(layout.Variables.Keys).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, string> aliases = new(StringComparer.OrdinalIgnoreCase);
+        foreach (var name in defaults.Keys.Where(layout.Variables.ContainsKey))
+        {
+            var preferred = "Build" + name;
+            var alias = preferred;
+            for (var index = 2; !reserved.Add(alias); index++)
+            {
+                alias = preferred + index.ToString(CultureInfo.InvariantCulture);
+            }
+            aliases.Add(name, alias);
+        }
+        return aliases;
     }
 }

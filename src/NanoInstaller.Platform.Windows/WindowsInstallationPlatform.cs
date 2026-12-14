@@ -32,6 +32,22 @@ public sealed class WindowsInstallationPlatform : IInstallationPlatform
         return marker is { Length: > 64 } ? marker[64..] : null;
     }
 
+    internal static bool RegisteredOrPending(string productId, bool allUsers)
+    {
+        using var root = Open(allUsers);
+        using var installed = root.OpenSubKey(Key(productId));
+        return installed != null || Read(root, PENDING, "Pending-" + productId).Value != null;
+    }
+
+    internal static void VerifyInventory(InstallRecord record)
+    {
+        using var root = Open(record.AllUsers);
+        if (Read(root, Key(record.Id), INVENTORY_HASH).Value != InventoryHash(record))
+        {
+            throw new InvalidDataException("Installation inventory does not match the recorded product.");
+        }
+    }
+
     /// <inheritdoc />
     public void Validate(string directory, bool allUsers) => WindowsAccess.Validate(directory, allUsers);
 

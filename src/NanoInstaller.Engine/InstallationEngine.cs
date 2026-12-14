@@ -75,7 +75,10 @@ public sealed class InstallationEngine(IInstallationPlatform platform)
         var id = InstallationState.Read(root)?.Id ?? ReadChange(root)?.ProductId
             ?? throw new InvalidDataException("Missing installation record.");
         using var lease = Lock(id);
-        Recover(root, id, allUsers);
+        if (Recover(root, id, allUsers) is { Next: null })
+        {
+            return;
+        }
         var previous = InstallationState.Read(root) ?? throw new InvalidDataException("Missing installation record.");
         InstallationState.Verify(previous, root, id, allUsers);
         if (!Comparer.Equals(platform.Find(id, allUsers), root))
@@ -85,11 +88,40 @@ public sealed class InstallationEngine(IInstallationPlatform platform)
         Execute(Prepare(root, previous, null, false, 0, cancellationToken), null, null, cancellationToken);
     }
 
-    private static FileStream Lock(string id)
+    internal static FileStream Lock(string id)
     {
         var digest = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(id.ToUpperInvariant())));
         var path = Path.Combine(Path.GetTempPath(), $"nano-{digest}.lock");
         return new FileStream(path, FileMode.CreateNew, FileAccess.ReadWrite, FileShare.None, 1, FileOptions.DeleteOnClose);
+    }
+
+    internal static bool TryFinishRemoval(InstallRecord record, Func<bool> registeredOrPending, Func<string, bool> deleteVerified)
+    {
+        FileStream lease;
+        try
+        {
+            lease = Lock(record.Id);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+        using (lease)
+        {
+            var directory = InstallPaths.Root(record.Directory);
+            if (Path.Exists(InstallPaths.Child(directory, InstallPaths.RECEIPT)) ||
+                Path.Exists(InstallPaths.Child(directory, InstallPaths.WORKSPACE)) || registeredOrPending())
+            {
+                throw new InvalidDataException("A new installation or pending transaction prevents uninstaller cleanup.");
+            }
+            var binary = InstallPaths.Child(directory, InstallPaths.UNINSTALLER);
+            if (File.Exists(binary) && !deleteVerified(binary))
+            {
+                return false;
+            }
+            InstallPaths.RemoveEmpty(directory);
+            return true;
+        }
     }
 
     private static InstallChange Prepare(string root, InstallRecord? previous, InstallRecord? next, bool legacy,
@@ -253,12 +285,12 @@ public sealed class InstallationEngine(IInstallationPlatform platform)
         return JsonSerializer.Deserialize(file, EngineJson.Default.InstallChange) ?? throw new InvalidDataException("Invalid journal.");
     }
 
-    private void Recover(string root, string id, bool allUsers)
+    private InstallChange? Recover(string root, string id, bool allUsers)
     {
         var workspace = InstallPaths.Child(root, InstallPaths.WORKSPACE);
         if (!Directory.Exists(workspace))
         {
-            return;
+            return null;
         }
         var owner = InstallPaths.Child(workspace, "owner");
         if (!File.Exists(owner) || File.ReadAllText(owner) != id)
@@ -269,7 +301,7 @@ public sealed class InstallationEngine(IInstallationPlatform platform)
         if (change == null)
         {
             ClearWorkspace(workspace);
-            return;
+            return null;
         }
         if (change.ProductId != id || change.AllUsers != allUsers || !Comparer.Equals(change.Directory, root))
         {
@@ -290,14 +322,18 @@ public sealed class InstallationEngine(IInstallationPlatform platform)
         platform.ValidateRecovery(change);
         if (File.Exists(InstallPaths.Child(workspace, "committed")))
         {
+            if (change.Next == null && (change.Previous == null || change.Legacy ||
+                File.Exists(InstallPaths.Child(root, InstallPaths.RECEIPT)) || platform.Find(id, allUsers) != null))
+            {
+                throw new InvalidDataException("A committed removal conflicts with the installed product.");
+            }
             Cleanup(change, workspace);
+            return change;
         }
-        else
-        {
-            Rollback(change, workspace);
-            ClearWorkspace(workspace);
-            platform.Track(change, false);
-        }
+        Rollback(change, workspace);
+        ClearWorkspace(workspace);
+        platform.Track(change, false);
+        return null;
     }
 
     private void Rollback(InstallChange change, string workspace)

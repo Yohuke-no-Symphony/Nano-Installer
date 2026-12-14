@@ -82,6 +82,7 @@ internal sealed class SetupWorkflow(string installer, PackageReader reader, Inst
             preferred, bool.Parse(Plan.Get("DesktopShortcut", "false")), bool.Parse(Plan.Get("StartMenuShortcut", "true")));
         return options with
         {
+            Language = Plan.ResolveLanguage(options.Language),
             DesktopShortcut = command.DesktopShortcut ?? options.DesktopShortcut,
             LaunchApplication = command.Relaunch || !command.Silent && !command.Upgrade && bool.Parse(Plan.Get("LaunchApplication", "true"))
         };

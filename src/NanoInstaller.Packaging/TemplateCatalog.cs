@@ -41,7 +41,10 @@ public static class TemplateCatalog
         PackagePaths.RejectLink(path);
         using var manifest = JsonDocument.Parse(File.ReadAllBytes(path));
         var root = manifest.RootElement;
-        if (root.GetProperty("protocol").GetInt32() != PROTOCOL || root.GetProperty("version").GetString() != VERSION)
+        if (root.GetProperty("protocol").GetInt32() != PROTOCOL || root.GetProperty("version").GetString() != VERSION ||
+            !root.TryGetProperty("capabilities", out var capabilities) || capabilities.ValueKind != JsonValueKind.Array ||
+            !capabilities.EnumerateArray().Any(item => item.ValueKind == JsonValueKind.String && item.ValueEquals("expressions")) ||
+            !capabilities.EnumerateArray().Any(item => item.ValueKind == JsonValueKind.String && item.ValueEquals("uninstallActions")))
         {
             throw DiagnosticMessage.InvalidData("Diagnostic.TemplateVersion", "Incompatible Windows template.");
         }

@@ -16,11 +16,20 @@ public sealed class LayoutProtocolTests
         plan.Window["Title.zh-CN"] = "安装";
         plan.Styles.Add(new("Primary", new() { ["Foreground"] = "#000000" }));
         plan.Controls.Add(new("Forward", new() { ["Action"] = "Install", ["OnPage"] = "First" }));
+        plan.Computed.Add("Name", "if(Task.DesktopShortcut, 'desktop', 'menu')");
+        plan.Uninstall["CleanupText.zh-CN"] = "删除应用数据";
+        plan.UninstallActions.Add(new("Data", new()
+        {
+            ["Type"] = "RemoveDirectory", ["Root"] = "ProductAppData", ["Target"] = ".", ["Condition"] = "Uninstall.Cleanup"
+        }));
         var index = new PackageIndex(plan, 1, 2, 3, 4, [], []);
         var bytes = JsonSerializer.SerializeToUtf8Bytes(index, PackageJson.Default.PackageIndex);
         var copy = JsonSerializer.Deserialize(bytes, PackageJson.Default.PackageIndex)!.Plan;
         Assert.Equal(2, copy.SchemaVersion);
         Assert.Equal("Client", copy.Layout["root"]);
+        Assert.Equal(plan.Computed["Name"], copy.Computed["name"]);
+        Assert.Equal("删除应用数据", copy.Uninstall["cleanuptext.zh-cn"]);
+        Assert.Equal("Uninstall.Cleanup", Assert.Single(copy.UninstallActions).Get("condition"));
         Assert.Equal("安装", copy.Window["title.zh-cn"]);
         Assert.Equal("#000000", Assert.Single(copy.Styles).Get("foreground"));
         Assert.Equal("First", Assert.Single(copy.Controls).Get("OnPage"));
@@ -36,15 +45,17 @@ public sealed class LayoutProtocolTests
         Assert.Empty(index.Plan.Styles);
     }
 
-    /// <summary>The tool refuses templates that predate editable layouts before inspecting any executable.</summary>
-    [Fact]
-    public void RejectsOldRuntimeManifest()
+    /// <summary>The tool refuses incompatible protocols and same-version runtimes lacking the new DSL support.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    public void RejectsOldRuntimeManifest(int protocol)
     {
         Assert.Equal(2, TemplateCatalog.PROTOCOL);
         var directory = Directory.CreateTempSubdirectory("NanoTemplateMeta");
         try
         {
-            var json = JsonSerializer.Serialize(new { protocol = 1, version = TemplateCatalog.VERSION });
+            var json = JsonSerializer.Serialize(new { protocol, version = TemplateCatalog.VERSION });
             File.WriteAllText(Path.Combine(directory.FullName, "template.json"), json);
             var error = Assert.Throws<InvalidDataException>(() => TemplateCatalog.Validate(directory.FullName));
             Assert.Contains("Incompatible", error.Message);

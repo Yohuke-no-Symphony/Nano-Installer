@@ -109,6 +109,8 @@ public sealed class LayoutTests
     /// <summary>Structural failures are reported at their source location.</summary>
     [Theory]
     [InlineData("Version=2", "Version=3")]
+    [InlineData("Type=ErrorText", "Type=Summary")]
+    [InlineData("Type=Custom", "Type=Custom\n[Computed]\nVisible=true\n[Controls.EntryInput]\nPage=Entry\nType=TextBox\nBinding=Computed.Visible")]
     [InlineData("Scope=Shared", "Scope=Shared\nOnPage=Missing")]
     [InlineData("Page=Entry", "Page=Entry\nOnPage=Entry")]
     [InlineData("Action=Install", "Action=Install\nParent=Submit")]

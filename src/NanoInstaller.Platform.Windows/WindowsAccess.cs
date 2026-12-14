@@ -102,12 +102,7 @@ public static partial class WindowsAccess
     /// <summary>Shows a native error when no installer window is available.</summary>
     public static void ShowError(string message) => MessageBox(0, message, "Nano Installer", 0x10);
 
-    /// <summary>Asks before removing an installed product.</summary>
-    public static bool ConfirmRemoval(string name)
-    {
-        var chinese = System.Globalization.CultureInfo.CurrentUICulture.TwoLetterISOLanguageName == "zh";
-        return MessageBox(0, chinese ? $"确定卸载 {name}？" : $"Uninstall {name}?", name, 0x124) == 6;
-    }
+    internal static void ShowWarning(string name, string message) => MessageBox(0, message, name, 0x30);
 
     [LibraryImport("user32.dll", EntryPoint = "SendMessageTimeoutW", StringMarshalling = StringMarshalling.Utf16)]
     private static partial nint SendMessageTimeout(nint window, uint message, nuint data, string name, uint flags, uint timeout, out nuint result);

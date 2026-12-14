@@ -17,6 +17,7 @@ internal sealed class LegacyLayoutConverter
     private readonly HashSet<string> retired = new(StringComparer.OrdinalIgnoreCase);
     private readonly StringBuilder layout = new();
     private readonly string newline;
+    private string? scopeBinding;
 
     private LegacyLayoutConverter(ScriptDocument source)
     {
@@ -228,10 +229,32 @@ internal sealed class LegacyLayoutConverter
             {
                 retired.Add(section + "/Action");
             }
-            if (!HasCompatibleBinding(item))
+            if (item.Get("Type") == "Text")
+            {
+                ConvertTextBinding(section, item.Get("Binding"));
+            }
+            else if (!HasCompatibleBinding(item))
             {
                 retired.Add(section + "/Binding");
             }
+        }
+    }
+
+    private void ConvertTextBinding(string section, string binding)
+    {
+        if (binding is "DesktopShortcut" or "StartMenuShortcut")
+        {
+            source.Set(section, "Binding", "Task." + binding);
+        }
+        else if (binding == "AllUsers")
+        {
+            if (scopeBinding == null)
+            {
+                var name = Unique(original.Computed.Keys.ToHashSet(StringComparer.OrdinalIgnoreCase), "AllUsers");
+                source.Set("Computed", name, "Scope == 'AllUsers'");
+                scopeBinding = "Computed." + name;
+            }
+            source.Set(section, "Binding", scopeBinding);
         }
     }
 
@@ -245,7 +268,6 @@ internal sealed class LegacyLayoutConverter
                 || key.StartsWith("Task.", StringComparison.Ordinal) || key.StartsWith("Component.", StringComparison.Ordinal)
                 || original.VariableTypes.GetValueOrDefault(key) == "bool",
             "DirectoryPicker" => key == "Directory",
-            "Text" => key == "Directory" || original.VariableTypes.ContainsKey(key),
             _ => false
         };
     }

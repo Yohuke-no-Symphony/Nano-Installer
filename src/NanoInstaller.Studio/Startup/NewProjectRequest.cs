@@ -96,7 +96,16 @@ internal sealed record NewProjectRequest(string Name, string Id, string EntryPoi
         {
             var folder = Path.GetFullPath(Payload, directory);
             var relative = Path.GetRelativePath(directory, folder).Replace(Path.DirectorySeparatorChar, '/');
-            document.Set("Variables", "Payload", "build:path:" + relative);
+            var source = document.Get("Files.Application", "Source");
+            if (source.StartsWith("${", StringComparison.Ordinal) && source.EndsWith('}') &&
+                document.Get("Variables", source[2..^1]).StartsWith("build:path:", StringComparison.OrdinalIgnoreCase))
+            {
+                document.Set("Variables", source[2..^1], "build:path:" + relative);
+            }
+            else
+            {
+                document.Set("Files.Application", "Source", relative);
+            }
             var script = Path.GetRelativePath(folder, path);
             if (!Path.IsPathRooted(script) && !script.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
             {

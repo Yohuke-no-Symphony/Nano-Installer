@@ -50,11 +50,18 @@ public static class ProjectCompiler
             var fields = ProjectSchema.AddSection(script, section, plan);
             foreach (var (key, value) in script.GetValues(section))
             {
-                fields.Add(key, variables.Expand(value, section, key));
+                var expanded = variables.Expand(value, section, key);
+                if (expanded.Contains("{{", StringComparison.Ordinal) &&
+                    !ExpressionVocabulary.SupportsInterpolation(section.Split('.', 2)[0], key))
+                {
+                    throw script.Error(section, key, new("Diagnostic.InterpolationField",
+                        "Runtime interpolation is not allowed in this field."), "NS241");
+                }
+                fields.Add(key, expanded);
             }
         }
         var references = layoutOnly ? new HashSet<string>(StringComparer.OrdinalIgnoreCase) : null;
-        new PlanValidator(script, plan, references).Check(design);
+        new PlanValidator(script, plan, variables, references).Check(design);
         var scanner = new PayloadScanner(script, plan, Path.GetFullPath(baseDirectory));
         var input = scanner.Build(scanFiles);
         if (references == null)
@@ -66,6 +73,12 @@ public static class ProjectCompiler
             plan.VariableTypes.Remove(key);
             plan.Variables.Remove(key);
         }
+        foreach (var key in plan.Computed.Keys.Where(key => !references.Contains("Computed." + key)).ToArray())
+        {
+            plan.Computed.Remove(key);
+        }
+        plan.Uninstall.Clear();
+        plan.UninstallActions.Clear();
         return input with { Resources = scanner.CollectImages() };
     }
 }

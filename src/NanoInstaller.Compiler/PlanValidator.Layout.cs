@@ -156,7 +156,9 @@ internal sealed partial class PlanValidator
         var allowed = type switch
         {
             "Text" => binding is "ProductName" or "Version" or "Publisher" or "PageTitle" or "PageDescription" or
-                "PageText" or "Directory" or "Operation" or "Status" or "Error" || runtime != null,
+                "PageText" or "Directory" or "Operation" or "Status" or "Error" || variables.ContainsKey(binding) ||
+                ExpressionVocabulary.BuiltIns.Contains(binding, StringComparer.OrdinalIgnoreCase) ||
+                binding.StartsWith("Computed.", StringComparison.OrdinalIgnoreCase) && plan.Computed.ContainsKey(binding[9..]),
             "Image" => binding is "Logo" or "Banner",
             "Button" => item.Get("Action") == "Toggle",
             "ComboBox" or "TextBox" => runtime != null || binding == "Directory",

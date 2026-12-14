@@ -33,7 +33,9 @@ internal static class ProjectSchema
         ["Registry"] = ["Key", "Name", "Type", "Value", "Component", "Condition"],
         ["Actions"] = ["Type", "Target", "Arguments", "Component", "Condition"],
         ["Upgrade"] = ["Legacy", "RegistryId", "AllowDowngrade"],
-        ["Uninstall"] = ["Name", "CreateShortcut"],
+        ["Computed"] = [],
+        ["Uninstall"] = ["Name", "CreateShortcut", "CleanupText"],
+        ["UninstallActions"] = ["Type", "Root", "Target", "Condition"],
         ["Output"] = ["FileName", "CompressionLevel"],
         ["Signing"] = ["Thumbprint", "TimestampUrl", "KeyEnvironment"]
     };
@@ -60,10 +62,18 @@ internal static class ProjectSchema
         }
         foreach (var key in script.GetValues(section).Keys)
         {
+            if (group.Equals("Computed", StringComparison.OrdinalIgnoreCase))
+            {
+                if (key.Contains('.'))
+                {
+                    throw script.Error(section, key, new("Diagnostic.ComputedName", "Use a single identifier for a computed value."));
+                }
+                continue;
+            }
             var name = key.Split('.', 2);
             var localized = name.Length == 2 && name[1] is "zh-CN" or "ja-JP" or "en-US" &&
                 (group.ToUpperInvariant(), name[0].ToUpperInvariant()) is ("WINDOW", "TITLE") or ("PAGES", "STEPTITLE" or "TITLE" or "DESCRIPTION" or "TEXT")
-                    or ("CONTROLS", "TEXT") or ("COMPONENTS" or "TASKS", "NAME");
+                    or ("CONTROLS", "TEXT") or ("UNINSTALL", "CLEANUPTEXT") or ("COMPONENTS" or "TASKS", "NAME");
             if (plan.SchemaVersion == 1 && legacyKeys.TryGetValue(group, out var keys) &&
                 !keys.Contains(name[0], StringComparer.OrdinalIgnoreCase))
             {
@@ -86,6 +96,7 @@ internal static class ProjectSchema
                 "THEME" => plan.Theme,
                 "UPGRADE" => plan.Upgrade,
                 "UNINSTALL" => plan.Uninstall,
+                "COMPUTED" => plan.Computed,
                 "OUTPUT" => plan.Output,
                 "SIGNING" => plan.Signing,
                 _ => throw script.Error(section, null, new("Diagnostic.SectionId", "Expected [{0}.Id].", group), "NS222")
@@ -103,6 +114,7 @@ internal static class ProjectSchema
             "SHORTCUTS" => plan.Shortcuts,
             "REGISTRY" => plan.Registry,
             "ACTIONS" => plan.Actions,
+            "UNINSTALLACTIONS" => plan.UninstallActions,
             _ => throw script.Error(section, null, new("Diagnostic.SingleSection", "Expected [{0}].", group), "NS223")
         };
         var item = new PlanItem(parts[1], new(StringComparer.OrdinalIgnoreCase));

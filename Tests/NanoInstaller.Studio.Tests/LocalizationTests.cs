@@ -32,6 +32,10 @@ public sealed class LocalizationTests
             {
                 Assert.Contains("Controls." + type, pack.Strings.Keys);
             }
+            foreach (var name in ExpressionVocabulary.BuiltIns)
+            {
+                Assert.Contains("Binding." + name, pack.Strings.Keys);
+            }
             foreach (var field in ProjectOutline.Groups.SelectMany(ProjectCompiler.Fields).Distinct())
             {
                 Assert.Contains("Fields." + field, pack.Strings.Keys);
