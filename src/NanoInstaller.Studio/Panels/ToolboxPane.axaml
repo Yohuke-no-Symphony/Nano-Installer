@@ -5,7 +5,7 @@
     <s:StudioIconConverter x:Key="ToolIcon"/>
   </UserControl.Resources>
   <ScrollViewer HorizontalScrollBarVisibility="Disabled" Padding="8">
-    <ItemsControl Name="Toolbox" ItemsSource="{Binding Toolbox}" IsEnabled="{Binding CanEdit}">
+    <ItemsControl Name="Toolbox" VerticalAlignment="Top" ItemsSource="{Binding Toolbox}" IsEnabled="{Binding CanEdit}">
       <ItemsControl.ItemsPanel>
         <ItemsPanelTemplate>
           <UniformGrid Columns="1" SizeChanged="OnGridSizeChanged"/>
