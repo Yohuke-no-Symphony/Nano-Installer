@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <ApplicationManifest>../windows.manifest</ApplicationManifest>
+    <ApplicationIcon Condition="Exists('../../assets/NanoInstaller.ico')">../../assets/NanoInstaller.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../NanoInstaller.Wizard/NanoInstaller.Wizard.csproj" />
+    <ProjectReference Include="../NanoInstaller.Engine/NanoInstaller.Engine.csproj" />
+    <ProjectReference Include="../NanoInstaller.Dsl/NanoInstaller.Dsl.csproj" />
+    <ProjectReference Include="../NanoInstaller.Compiler/NanoInstaller.Compiler.csproj" />
+    <ProjectReference Include="../NanoInstaller.Packaging/NanoInstaller.Packaging.csproj" />
+    <AvaloniaResource Include="../../assets/NanoInstaller-64.png" Link="Assets/NanoInstaller.png" />
+    <Content Include="../../templates/**/*" Link="templates/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <InternalsVisibleTo Include="NanoInstaller.Studio.Tests" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="Dock.Avalonia" />
+    <PackageReference Include="Dock.Model.Mvvm" />
+    <PackageReference Include="Dock.Avalonia.Themes.Fluent" />
+    <PackageReference Include="Material.Icons.Avalonia" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+  </ItemGroup>
+</Project>

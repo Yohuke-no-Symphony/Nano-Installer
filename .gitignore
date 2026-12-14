@@ -1,0 +1,11 @@
+**/bin/
+**/obj/
+.vs/
+.idea/
+artifacts/
+.dependencies/
+TestResults/
+*.user
+*.pem
+*.pfx
+.DS_Store

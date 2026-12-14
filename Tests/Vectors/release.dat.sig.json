@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "algorithm": "ES256",
+  "productId": "NanoFixture",
+  "tag": "rel/beta/1.2.3.4",
+  "rid": "win-x64",
+  "fileName": "release.dat",
+  "size": 18,
+  "sha256": "592922b1c373a7c746274ac7187ec63703170eb8cd82720e947470d17eed720f",
+  "signature": "uiCF\u002BnkLN\u002Bxvki4Yqg16K2GxB0Srzi9ptGoW3leIpUYFHdUk8rSO1SNO8COdj1ooOa4xL/t/uB5be79\u002BO4bkQw=="
+}

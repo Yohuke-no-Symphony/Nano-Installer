@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <EmbeddedResource Include="../../assets/NanoInstaller-64.png" LogicalName="NanoInstaller.Wizard.DefaultLogo.png" />
+    <ProjectReference Include="../NanoInstaller.Core/NanoInstaller.Core.csproj" />
+    <InternalsVisibleTo Include="NanoInstaller.Studio.Tests" />
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+  </ItemGroup>
+</Project>

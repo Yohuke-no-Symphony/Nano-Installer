@@ -1,0 +1,25 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="using:NanoInstaller.Studio" x:Class="NanoInstaller.Studio.InspectorPane" x:DataType="s:StudioViewModel">
+  <Grid Background="{DynamicResource StudioSurface}">
+    <Grid RowDefinitions="Auto,Auto,*" Margin="14,12,6,0" RowSpacing="8" IsVisible="{Binding ShowInspector}">
+      <TextBlock Text="{Binding Section}" Foreground="{DynamicResource StudioAccentText}" TextTrimming="CharacterEllipsis" FontWeight="SemiBold"/>
+      <s:DesignerTools Grid.Row="1" IsVisible="{Binding Designer.IsElement}"/>
+      <s:FieldEditor Grid.Row="2"/>
+    </Grid>
+    <ScrollViewer IsVisible="{Binding IsConfig}" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Spacing="15" Margin="16,18">
+        <TextBlock Text="{Binding Product}" FontSize="19" TextWrapping="Wrap" FontWeight="SemiBold"/>
+        <ItemsControl ItemsSource="{Binding Overview}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="s:ProjectProperty">
+              <StackPanel Spacing="4" Margin="0,0,0,17">
+                <TextBlock Text="{Binding Name}" Foreground="{DynamicResource StudioMuted}" FontSize="12"/>
+                <SelectableTextBlock Text="{Binding Value}" TextWrapping="Wrap"/>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

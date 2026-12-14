@@ -1,0 +1,27 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="using:NanoInstaller.Studio" x:Class="NanoInstaller.Studio.ToolboxPane" x:DataType="s:StudioViewModel">
+  <UserControl.Resources>
+    <s:StudioIconConverter x:Key="ToolIcon"/>
+  </UserControl.Resources>
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled" Padding="8">
+    <ItemsControl Name="Toolbox" ItemsSource="{Binding Toolbox}" IsEnabled="{Binding CanEdit}">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate>
+          <UniformGrid Columns="1" SizeChanged="OnGridSizeChanged"/>
+        </ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate x:DataType="x:String">
+          <Button Classes="tool" Click="OnClick" Padding="5,8" ToolTip.Tip="{Binding}" Margin="0,1" HorizontalAlignment="Stretch"
+                  HorizontalContentAlignment="Stretch" AutomationProperties.Name="{Binding}">
+            <Grid ColumnDefinitions="18,*" ColumnSpacing="7">
+              <PathIcon Width="17" Height="17" Data="{Binding Converter={StaticResource ToolIcon}}"
+                        Foreground="{DynamicResource StudioAccentText}"/>
+              <TextBlock Grid.Column="1" VerticalAlignment="Center" Text="{Binding}" FontSize="12" TextTrimming="CharacterEllipsis"/>
+            </Grid>
+          </Button>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </ScrollViewer>
+</UserControl>

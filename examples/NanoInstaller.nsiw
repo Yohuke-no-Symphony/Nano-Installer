@@ -1,0 +1,109 @@
+; Nano Installer project
+[Variables]
+Payload=build:path:payload
+ProductVersion=build:string:1.0.0
+FileVersion=build:string:1.0.0.0
+Tag=build:string:v${ProductVersion}
+Icon=build:path:../assets/NanoInstaller.ico
+Logo=build:path:../assets/NanoInstaller-256.png
+
+[Setup]
+Id=NanoInstaller
+Name=Nano Installer
+Publisher=Yohuke no Symphony
+Version=${ProductVersion}
+FileVersion=${FileVersion}
+Tag=${Tag}
+Architecture=win-x64
+EntryPoint=NanoInstaller.Studio.exe
+DirectoryName=Nano Installer
+Icon=${Icon}
+Scope=CurrentUser
+DesktopShortcut=false
+StartMenuShortcut=true
+LaunchApplication=true
+
+[Languages]
+Supported=en-US,zh-CN,ja-JP
+
+[Theme]
+Mode=Light
+Accent=#4163CF
+Logo=${Logo}
+
+[Pages.Welcome]
+Type=Welcome
+Order=10
+Title=Install Nano Installer
+Title.zh-CN=安装 Nano Installer
+Title.ja-JP=Nano Installer をインストール
+
+[Pages.Options]
+Type=Options
+Order=20
+Title=Installation options
+Title.zh-CN=安装选项
+Title.ja-JP=インストール設定
+
+[Pages.Summary]
+Type=Summary
+Order=30
+Title=Review your choices
+Title.zh-CN=确认安装选项
+Title.ja-JP=設定の確認
+
+[Pages.Progress]
+Type=Progress
+Order=40
+Title=Installing Nano Installer
+Title.zh-CN=正在安装 Nano Installer
+Title.ja-JP=Nano Installer をインストール中
+
+[Pages.Finish]
+Type=Finish
+Order=50
+Title=Nano Installer is ready
+Title.zh-CN=Nano Installer 安装完成
+Title.ja-JP=Nano Installer のインストールが完了しました
+
+[Files.Application]
+Source=${Payload}
+Target=.
+Include=**/*
+Required=NanoInstaller.Studio.exe,cli/nano-installer.exe
+KeepEmptyDirectories=true
+
+[Tasks.AddToPath]
+Name=Add the command-line tools to PATH
+Name.zh-CN=将命令行工具添加到 PATH
+Name.ja-JP=コマンドラインツールを PATH に追加
+Selected=false
+
+[Actions.Path]
+Type=AddToPath
+Target=cli
+Condition=Task.AddToPath
+
+[Shortcuts.Desktop]
+Location=Desktop
+Name=Nano Installer
+Target=NanoInstaller.Studio.exe
+
+[Shortcuts.Start]
+Location=StartMenu
+Name=Nano Installer/Nano Installer
+Target=NanoInstaller.Studio.exe
+
+[Shortcuts.Uninstall]
+Location=StartMenu
+Name=Nano Installer/Uninstall
+Target=Uninstall.exe
+
+[Upgrade]
+Legacy=None
+RegistryId=NanoInstaller
+AllowDowngrade=false
+
+[Output]
+FileName=NanoInstaller-${ProductVersion}-win-x64-setup.exe
+CompressionLevel=5

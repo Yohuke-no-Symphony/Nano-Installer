@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <ApplicationIcon>../../assets/NanoInstaller.ico</ApplicationIcon>
+    <AssemblyName>nano-installer</AssemblyName>
+    <RootNamespace>NanoInstaller.Cli</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../NanoInstaller.Compiler/NanoInstaller.Compiler.csproj" />
+    <ProjectReference Include="../NanoInstaller.Packaging/NanoInstaller.Packaging.csproj" />
+    <ProjectReference Include="../NanoInstaller.Signing/NanoInstaller.Signing.csproj" />
+    <Content Include="../../templates/**/*" Link="templates/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <InternalsVisibleTo Include="NanoInstaller.Packaging.Tests" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,60 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="using:NanoInstaller.Studio" xmlns:icons="using:Material.Icons.Avalonia"
+             x:Class="NanoInstaller.Studio.EditorPane" x:DataType="s:StudioViewModel">
+  <Grid RowDefinitions="Auto,*" Background="{DynamicResource StudioSurface}">
+    <Border BorderBrush="{DynamicResource StudioBorder}" BorderThickness="0,0,0,1" Padding="8,5">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <ListBox Name="Modes" SelectedIndex="{Binding Mode,Mode=TwoWay}" Background="{DynamicResource StudioBackground}"
+                 Padding="3" BorderThickness="0" CornerRadius="7" VerticalAlignment="Center">
+          <ListBox.Styles>
+            <Style Selector="ListBoxItem">
+              <Setter Property="Padding" Value="10,5"/>
+              <Setter Property="FontSize" Value="13"/>
+              <Setter Property="MinHeight" Value="28"/>
+              <Setter Property="CornerRadius" Value="5"/>
+              <Setter Property="VerticalContentAlignment" Value="Center"/>
+            </Style>
+            <Style Selector="ListBoxItem:selected /template/ ContentPresenter">
+              <Setter Property="Background" Value="{DynamicResource StudioSurface}"/>
+              <Setter Property="Foreground" Value="{DynamicResource StudioAccentText}"/>
+            </Style>
+          </ListBox.Styles>
+          <ListBox.ItemsPanel>
+            <ItemsPanelTemplate><StackPanel Orientation="Horizontal"/></ItemsPanelTemplate>
+          </ListBox.ItemsPanel>
+          <ListBoxItem Content="{Binding Labels.Project}"/>
+          <ListBoxItem Content="{Binding Labels.Design}"/>
+          <ListBoxItem Content="{Binding Labels.Source}"/>
+        </ListBox>
+        <StackPanel Grid.Column="2" Spacing="6" Orientation="Horizontal" VerticalAlignment="Center">
+          <ComboBox Name="DesignState" IsVisible="{Binding ShowStates}" SelectedIndex="{Binding DesignState,Mode=TwoWay}"
+                    ItemsSource="{Binding StateNames}" MinWidth="72" MaxWidth="125"
+                    ToolTip.Tip="{Binding Designer.StateLabel}" AutomationProperties.Name="{Binding Designer.StateLabel}"/>
+          <ComboBox Name="PreviewMode" IsVisible="{Binding IsDesigner}" SelectedIndex="{Binding PreviewMode,Mode=TwoWay}"
+                    ItemsSource="{Binding PreviewThemes}" MinWidth="100" MaxWidth="190"
+                    ToolTip.Tip="{Binding Labels.PreviewTheme}" AutomationProperties.Name="{Binding Labels.PreviewTheme}"/>
+          <CheckBox Content="{Binding Labels.Split}" IsVisible="{Binding IsDesigner}" IsChecked="{Binding Split,Mode=TwoWay}"/>
+          <Button Classes="tool" Content="{Binding Labels.Format}" Command="{Binding FormatCommand}"
+                  IsVisible="{Binding ShowSource}" IsEnabled="{Binding CanEdit}"/>
+          <Button Classes="tool" Command="{Binding LocateCommand}" IsVisible="{Binding !IsSource}"
+                  AutomationProperties.Name="{Binding Labels.Locate}" ToolTip.Tip="{Binding Labels.Locate}">
+            <icons:MaterialIcon Kind="CodeTags" Width="19" Height="19"/>
+          </Button>
+        </StackPanel>
+      </Grid>
+    </Border>
+    <Grid Grid.Row="1" RowDefinitions="Auto,*" RowSpacing="12" Margin="24,19,18,0" IsVisible="{Binding IsConfig}">
+      <StackPanel Spacing="3">
+        <TextBlock Text="{Binding SectionTitle}" FontWeight="SemiBold" FontSize="21"/>
+        <TextBlock Text="{Binding Section}" Foreground="{DynamicResource StudioMuted}" FontSize="12"/>
+      </StackPanel>
+      <s:FieldEditor Grid.Row="1"/>
+    </Grid>
+    <Grid Grid.Row="1" Name="WorkArea" ColumnDefinitions="*,0,*" IsVisible="{Binding !IsConfig}">
+      <s:DesignSurface Name="Designer" IsVisible="{Binding IsDesigner}"/>
+      <GridSplitter Name="SplitGrip" Grid.Column="1" Background="{DynamicResource StudioBorder}" Width="5"
+                    ResizeDirection="Columns" IsVisible="{Binding Split}"/>
+      <s:SourceEditor Name="SourceArea" Grid.Column="2" IsVisible="{Binding ShowSource}"/>
+    </Grid>
+  </Grid>
+</UserControl>

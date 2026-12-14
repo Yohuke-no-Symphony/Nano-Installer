@@ -1,0 +1,96 @@
+; Nano Installer project
+[Variables]
+Payload=build:path:payload
+ProductVersion=build:string:1.0.0
+FileVersion=build:string:1.0.0.0
+Tag=build:string:v${ProductVersion}
+Icon=build:path:../../Sources/Yohuke.DanmuNeo/Assets/favicon.ico
+
+[Setup]
+Id=Yohuke.DanmuNeo
+Name=Yohuke Danmu Neo
+Publisher=Yohuke no Symphony
+Version=${ProductVersion}
+FileVersion=${FileVersion}
+Tag=${Tag}
+Architecture=win-x64
+EntryPoint=Yohuke.DanmuNeo.exe
+DirectoryName=Yohuke Danmu Neo
+Icon=${Icon}
+Scope=CurrentUser
+DesktopShortcut=false
+StartMenuShortcut=true
+LaunchApplication=true
+
+[Languages]
+Supported=en-US,zh-CN,ja-JP
+
+[Theme]
+Mode=Light
+Accent=#6650C1
+
+[Pages.Welcome]
+Type=Welcome
+Order=10
+Title=Install Yohuke Danmu Neo
+Title.zh-CN=安装 Yohuke Danmu Neo
+Title.ja-JP=Yohuke Danmu Neo をインストール
+
+[Pages.Options]
+Type=Options
+Order=20
+Title=Installation options
+Title.zh-CN=安装选项
+Title.ja-JP=インストール設定
+
+[Pages.Summary]
+Type=Summary
+Order=30
+Title=Review your choices
+Title.zh-CN=确认安装选项
+Title.ja-JP=設定の確認
+
+[Pages.Progress]
+Type=Progress
+Order=40
+Title=Installing Yohuke Danmu Neo
+Title.zh-CN=正在安装 Yohuke Danmu Neo
+Title.ja-JP=Yohuke Danmu Neo をインストール中
+
+[Pages.Finish]
+Type=Finish
+Order=50
+Title=Yohuke Danmu Neo is ready
+Title.zh-CN=Yohuke Danmu Neo 安装完成
+Title.ja-JP=Yohuke Danmu Neo のインストールが完了しました
+
+[Files.Application]
+Source=${Payload}
+Target=.
+Include=**/*
+Required=Yohuke.DanmuNeo.exe
+KeepEmptyDirectories=true
+
+[Shortcuts.Desktop]
+Location=Desktop
+Name=Danmu Neo
+Target=Yohuke.DanmuNeo.exe
+
+[Shortcuts.Start]
+Location=StartMenu
+Name=Danmu Neo/Danmu Neo
+Target=Yohuke.DanmuNeo.exe
+
+[Shortcuts.Uninstall]
+Location=StartMenu
+Name=Danmu Neo/Uninstall
+Target=Uninstall.exe
+
+[Upgrade]
+Legacy=NSIS
+RegistryId=Yohuke.DanmuNeo
+AllowDowngrade=false
+
+[Output]
+FileName=Yohuke-Danmu-Neo-${ProductVersion}-win-x64-setup.exe
+CompressionLevel=5

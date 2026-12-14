@@ -1,0 +1,93 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:s="using:NanoInstaller.Studio" xmlns:i="using:Material.Icons.Avalonia"
+        x:Class="NanoInstaller.Studio.NewProjectDialog" x:DataType="s:NewProjectViewModel"
+        Title="{Binding Labels.NewProject}" Width="848" Height="552" MinWidth="718" MinHeight="460"
+        Background="{DynamicResource StudioSurface}" Foreground="{DynamicResource StudioText}"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Icon="/Assets/NanoInstaller.png">
+  <Window.Styles>
+    <Style Selector="TextBox">
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="MinHeight" Value="36"/>
+    </Style>
+    <Style Selector="Button.browse">
+      <Setter Property="Padding" Value="10,8"/>
+      <Setter Property="MinHeight" Value="36"/>
+    </Style>
+  </Window.Styles>
+  <Grid ColumnDefinitions="216,*" ColumnSpacing="22" Margin="24,22" IsEnabled="{Binding !Creating}">
+    <Grid RowDefinitions="Auto,*" RowSpacing="6">
+      <TextBlock Text="{Binding Labels.Studio.Template}"/>
+      <ListBox Grid.Row="1" ItemsSource="{Binding Templates}" SelectedItem="{Binding SelectedTemplate,Mode=TwoWay}"
+               SelectionMode="AlwaysSelected" Background="Transparent" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="s:StudioTemplate">
+            <StackPanel Spacing="6" Margin="0,4">
+              <Border BorderBrush="{DynamicResource StudioBorder}" BorderThickness="1" CornerRadius="5" ClipToBounds="True">
+                <s:TemplateThumbnail Height="107" Width="160" IsHitTestVisible="False"/>
+              </Border>
+              <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" HorizontalAlignment="Center"/>
+            </StackPanel>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </Grid>
+    <ScrollViewer Grid.Column="1" HorizontalScrollBarVisibility="Disabled">
+      <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,*,Auto" RowSpacing="16" Margin="0,0,6,0">
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="16">
+          <StackPanel Spacing="6">
+            <TextBlock Text="{Binding Labels.Name}"/>
+            <TextBox x:Name="ApplicationName" Text="{Binding Name,Mode=TwoWay}" PlaceholderText="My App"/>
+          </StackPanel>
+          <StackPanel Grid.Column="1" Spacing="6">
+            <TextBlock Text="{Binding Labels.Id}"/>
+            <TextBox Text="{Binding Id,Mode=TwoWay}" PlaceholderText="MyApp"/>
+          </StackPanel>
+        </Grid>
+        <Grid Grid.Row="1" ColumnDefinitions="*,*" ColumnSpacing="16">
+          <StackPanel Spacing="6">
+            <TextBlock Text="{Binding Labels.Publisher}"/>
+            <TextBox Text="{Binding Publisher,Mode=TwoWay}" PlaceholderText="{Binding Name}"/>
+          </StackPanel>
+          <StackPanel Grid.Column="1" Spacing="6">
+            <TextBlock Text="{Binding Labels.Entry}"/>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBox Text="{Binding EntryPoint,Mode=TwoWay}" PlaceholderText="MyApp.exe"/>
+              <Button Grid.Column="1" Classes="browse" Command="{Binding BrowseCommand}" CommandParameter="EntryPoint"
+                      ToolTip.Tip="{Binding Labels.PickExecutable}" AutomationProperties.Name="{Binding Labels.PickExecutable}">
+                <i:MaterialIcon Kind="FileOutline" Width="18" Height="18"/>
+              </Button>
+            </Grid>
+          </StackPanel>
+        </Grid>
+        <StackPanel Grid.Row="2" Spacing="6">
+          <TextBlock Text="{Binding Labels.Payload}"/>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBox Text="{Binding Payload,Mode=TwoWay}" PlaceholderText="payload"/>
+            <Button Grid.Column="1" Classes="browse" Command="{Binding BrowseCommand}" CommandParameter="Payload"
+                    ToolTip.Tip="{Binding Labels.Payload}" AutomationProperties.Name="{Binding Labels.Payload}">
+              <i:MaterialIcon Kind="FolderOpenOutline" Width="18" Height="18"/>
+            </Button>
+          </Grid>
+        </StackPanel>
+        <Border Grid.Row="3" Height="1" Background="{DynamicResource StudioBorder}"/>
+        <StackPanel Grid.Row="4" Spacing="6">
+          <TextBlock Text="{Binding Labels.Location}"/>
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBox Text="{Binding Location,Mode=TwoWay}"/>
+            <Button Grid.Column="1" Classes="browse" Command="{Binding BrowseCommand}" CommandParameter="Location"
+                    ToolTip.Tip="{Binding Labels.Location}" AutomationProperties.Name="{Binding Labels.Location}">
+              <i:MaterialIcon Kind="FolderOpenOutline" Width="18" Height="18"/>
+            </Button>
+          </Grid>
+          <TextBlock Text="{Binding ProjectPath}" ToolTip.Tip="{Binding ProjectPath}" TextTrimming="CharacterEllipsis"
+                     Foreground="{DynamicResource StudioMuted}" FontSize="12" MinHeight="16"/>
+        </StackPanel>
+        <TextBlock Grid.Row="5" Text="{Binding Error}" IsVisible="{Binding !!Error}" TextWrapping="Wrap" Foreground="{DynamicResource StudioError}"/>
+        <StackPanel Grid.Row="6" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+          <Button Content="{Binding Labels.Studio.Cancel}" Click="OnCancel" IsCancel="True"/>
+          <Button Classes="primary" Content="{Binding Labels.Create}" Command="{Binding CreateCommand}" IsDefault="True"/>
+        </StackPanel>
+      </Grid>
+    </ScrollViewer>
+  </Grid>
+</Window>

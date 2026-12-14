@@ -1,0 +1,94 @@
+using Avalonia.Headless.XUnit;
+using NanoInstaller.Wizard;
+using Xunit;
+
+namespace NanoInstaller.Studio.Tests;
+
+/// <summary>Checks the virtual installation inventory without touching the actual operating system.</summary>
+public sealed class PreviewTests
+{
+    /// <summary>The selected scope, components and conditions govern the same inventory as setup.</summary>
+    [AvaloniaFact]
+    public async Task SimulatedChoicesAffectFilesRegistryAndShortcuts()
+    {
+        using var studio = new StudioViewModel();
+        studio.Source += """
+
+            [Components.Extras]
+            Name=Extras
+            Selected=false
+
+            [Files.Extras]
+            Source=nonexistent
+            Target=plugins
+            Required=addon.dll
+            Component=Extras
+
+            [Directories.Data]
+            Path=data/cache
+            Condition=Task.DesktopShortcut
+
+            [Registry.Workspace]
+            Key=Software\Vendor\MyApp
+            Name=Root
+            Value={app}
+            Condition=Scope == 'AllUsers'
+
+            [Actions.Path]
+            Type=AddToPath
+            Target=plugins
+            Component=Extras
+            """;
+        var request = studio.CreatePreview();
+        Assert.True(request is not null, studio.Diagnostic);
+        using var wizard = new WizardViewModel(request, (_, _, _) => throw new InvalidOperationException());
+        await wizard.NextAsync();
+        wizard.AllUsers = true;
+        wizard.DesktopShortcut = true;
+        wizard.Components.Single().Selected = true;
+        await wizard.NextAsync();
+        await wizard.NextAsync();
+        Assert.True(wizard.Success, wizard.Error);
+        Assert.Contains(studio.Output, line => line.Contains(@"plugins\addon.dll"));
+        Assert.Contains(studio.Output, line => line.Contains(@"data\cache"));
+        Assert.Contains(studio.Output, line => line.Contains(@"HKLM\Software\Vendor\MyApp") && line.Contains(wizard.Directory));
+        Assert.Contains(studio.Output, line => line.Contains("Desktop") && line.Contains("My App.lnk"));
+        Assert.Contains(studio.Output, line => line.Contains("Environment") && line.Contains("plugins"));
+        Assert.Equal(1, studio.BottomTab);
+        await request.Simulate!(request.Defaults, CancellationToken.None);
+        Assert.DoesNotContain(studio.Output, line => line.Contains("addon.dll") || line.Contains("cache") ||
+            line.Contains("Desktop") || line.Contains("HKLM"));
+    }
+
+    /// <summary>A scanned manifest is reused without reopening any input files and invalidated on edit.</summary>
+    [Fact]
+    public async Task CachedScanBelongsOnlyToCurrentRevision()
+    {
+        using var studio = new StudioViewModel();
+        var directory = Directory.CreateTempSubdirectory("NanoPreview-");
+        try
+        {
+            await studio.WriteAsync(Path.Combine(directory.FullName, "project.nsiw"));
+            var payload = directory.CreateSubdirectory("payload");
+            await File.WriteAllTextAsync(Path.Combine(payload.FullName, "MyApp.exe"), "sample", TestContext.Current.CancellationToken);
+            await File.WriteAllTextAsync(Path.Combine(payload.FullName, "data.bin"), "sample", TestContext.Current.CancellationToken);
+            await studio.ValidateCommand.ExecuteAsync(null);
+            Assert.Equal(2, studio.Files.Length);
+            payload.Delete(true);
+            var scanned = studio.CreatePreview()!;
+            await scanned.Simulate!(scanned.Defaults, TestContext.Current.CancellationToken);
+            Assert.Contains(studio.Output, line => line.Contains("data.bin"));
+            studio.Source += "\n; new revision";
+            var edited = studio.CreatePreview()!;
+            await edited.Simulate!(edited.Defaults, TestContext.Current.CancellationToken);
+            Assert.DoesNotContain(studio.Output, line => line.Contains("data.bin"));
+            Assert.Contains(studio.Output, line => line.Contains("MyApp.exe"));
+            Assert.Single(directory.GetFiles());
+            Assert.Empty(directory.GetDirectories());
+        }
+        finally
+        {
+            directory.Delete(true);
+        }
+    }
+}

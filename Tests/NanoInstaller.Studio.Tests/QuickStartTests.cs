@@ -1,0 +1,104 @@
+using NanoInstaller.Compiler;
+using NanoInstaller.Dsl;
+
+namespace NanoInstaller.Studio.Tests;
+
+/// <summary>Exercises the shared project templates without invoking the packaging toolchain.</summary>
+public sealed class QuickStartTests : IDisposable
+{
+    private readonly DirectoryInfo root = Directory.CreateTempSubdirectory("Nano quick start ");
+    private string Library => Path.Combine(root.FullName, "templates");
+
+    /// <summary>Every shipped layout can start a project, including a deliberately incomplete canvas.</summary>
+    [Fact]
+    public async Task BuiltInTemplatesProduceIndependentProjects()
+    {
+        var model = new NewProjectViewModel(new("zh-CN"), root.FullName, Library);
+        Assert.Equal(7, model.Templates.Count);
+        foreach (var template in model.Templates)
+        {
+            var id = Path.GetFileNameWithoutExtension(template.Path);
+            var path = await new NewProjectRequest("Product " + id, id, id + ".exe", root.FullName, Template: template).CreateAsync();
+            var text = await File.ReadAllTextAsync(path, TestContext.Current.CancellationToken);
+            var draft = ProjectCompiler.CompileDesign(text, root.FullName);
+            Assert.Equal(2, draft.Plan.SchemaVersion);
+            Assert.DoesNotContain("My App", text);
+            if (id == "Blank")
+            {
+                Assert.Throws<ScriptException>(() => ProjectCompiler.Compile(path, scanFiles: false));
+                continue;
+            }
+            Assert.Equal(id, ProjectCompiler.Compile(path, scanFiles: false).Plan.Get("Id"));
+        }
+        Assert.Throws<ArgumentException>(() => ProjectTemplates.Resolve("../Legacy"));
+    }
+
+    /// <summary>A blank design can grow a shared sidebar next to the page canvas from the visual tools alone.</summary>
+    [Fact]
+    public async Task BlankCanvasAllowsSharedAndLocalInsertions()
+    {
+        using var model = new StudioViewModel();
+        await model.LoadAsync(ProjectTemplates.Resolve("Blank"));
+        model.Select("Controls.Shell");
+        model.AddControlCommand.Execute("StackPanel");
+        var panel = model.Section;
+        Assert.Equal("Shared", model.Script!.Get(panel, "Scope"));
+        Assert.Equal("Shell", model.Script.Get(panel, "Parent"));
+        model.Select("Controls.Canvas");
+        model.AddControlCommand.Execute("Text");
+        Assert.Equal("Welcome", model.Script.Get(model.Section, "Page"));
+        Assert.Equal("Canvas", model.Script.Get(model.Section, "Parent"));
+        ProjectCompiler.CompileDesign(model.Source, root.FullName);
+    }
+
+    /// <summary>Reusing a saved design brings along its images without importing any build credentials or payload.</summary>
+    [Fact]
+    public async Task LayoutLibraryIsPortableAndSeparateFromTheOriginalProduct()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var script = ScriptDocument.Parse(await File.ReadAllTextAsync(ProjectTemplates.Resolve("Quick"), token));
+        script.Set("Setup", "Name", "Old Company");
+        script.Set("Variables", "Payload", "build:path:old/private");
+        script.Set("Variables", "Unused", "runtime:path:private-directory");
+        script.Set("Variables", "ShowTitle", "runtime:bool:true");
+        script.Set("Controls.ProductName", "Condition", "ShowTitle");
+        script.Set("Theme", "logo", "pic.png");
+        script.Set("Signing", "KeyEnvironment", "PRIVATE_KEY_NAME");
+        await File.WriteAllBytesAsync(Path.Combine(root.FullName, "pic.png"), [1, 2, 3], token);
+        var library = new LayoutTemplateStore(Library);
+        var saved = library.Save("My Style", script.ToString(), root.FullName);
+        var text = await File.ReadAllTextAsync(saved, token);
+        Assert.Contains("ShowTitle=runtime:bool:true", text);
+        Assert.DoesNotContain("private-directory", text);
+        Assert.DoesNotContain("Old Company", text);
+        Assert.DoesNotContain("old/private", text);
+        Assert.DoesNotContain("PRIVATE_KEY_NAME", text);
+        Assert.Throws<IOException>(() => library.Save("My Style", script.ToString(), root.FullName));
+        Assert.Throws<InvalidDataException>(() => library.Save("../escape", script.ToString(), root.FullName));
+        var template = new NewProjectViewModel(new("en-US"), root.FullName, Library).Templates.Single(x => x.Name == "My Style");
+        var target = await new NewProjectRequest("Other", "NewId", "Other.exe", root.FullName, Template: template).CreateAsync();
+        Directory.Delete(Library, true);
+        var copy = ProjectCompiler.Compile(target, scanFiles: false).Plan;
+        Assert.Equal("NewId", copy.Get("Id"));
+        Assert.Equal("NewId.assets/0000.png", copy.Theme["Logo"]);
+        Assert.Equal(new byte[] { 1, 2, 3 }, await File.ReadAllBytesAsync(Path.Combine(root.FullName, copy.Theme["Logo"]), token));
+    }
+
+    /// <summary>Opening a legacy document never rewrites it, and conversion is a single undo step.</summary>
+    [Fact]
+    public void UpgradeIsOptInAndUndoable()
+    {
+        using var model = new StudioViewModel();
+        var original = model.Source;
+        Assert.False(model.UsesLayout);
+        model.ConvertLayoutCommand.Execute(null);
+        Assert.True(model.UsesLayout);
+        Assert.True(model.IsDesigner);
+        model.UndoCommand.Execute(null);
+        Assert.Equal(original, model.Source);
+        Assert.False(model.UsesLayout);
+    }
+
+    /// <summary>Removes the isolated library and generated source files.</summary>
+    public void Dispose() => root.Delete(true);
+}

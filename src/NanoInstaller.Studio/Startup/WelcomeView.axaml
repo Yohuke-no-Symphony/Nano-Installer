@@ -1,0 +1,105 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="using:NanoInstaller.Studio" xmlns:i="using:Material.Icons.Avalonia"
+             x:Class="NanoInstaller.Studio.WelcomeView" x:DataType="s:WelcomeViewModel"
+             Background="{DynamicResource StudioBackground}" Foreground="{DynamicResource StudioText}">
+  <UserControl.Styles>
+    <Style Selector="Button.action">
+      <Setter Property="HorizontalAlignment" Value="Stretch"/>
+      <Setter Property="HorizontalContentAlignment" Value="Left"/>
+      <Setter Property="Padding" Value="16,10"/>
+      <Setter Property="MinHeight" Value="42"/>
+    </Style>
+    <Style Selector="TextBlock.availability">
+      <Setter Property="Foreground" Value="{DynamicResource StudioMuted}"/>
+    </Style>
+    <Style Selector="TextBlock.availability.missing">
+      <Setter Property="Foreground" Value="{DynamicResource StudioError}"/>
+    </Style>
+    <Style Selector="ListBoxItem">
+      <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+      <Setter Property="Padding" Value="0"/>
+      <Setter Property="Margin" Value="0,0,0,4"/>
+      <Setter Property="Focusable" Value="False"/>
+    </Style>
+  </UserControl.Styles>
+  <Grid ColumnDefinitions="240,*" IsEnabled="{Binding Studio.Idle}">
+    <Border Background="{DynamicResource StudioSurface}" BorderBrush="{DynamicResource StudioBorder}"
+            BorderThickness="0,0,1,0" Padding="20,30,20,20">
+      <Grid RowDefinitions="Auto,*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="12" Margin="4,0,0,36">
+          <Image Source="/Assets/NanoInstaller.png" Width="44" Height="44"/>
+          <StackPanel VerticalAlignment="Center" Spacing="1">
+            <TextBlock Text="Nano Installer" Classes="heading" FontSize="17"/>
+            <TextBlock Text="Studio" Foreground="{DynamicResource StudioMuted}"/>
+          </StackPanel>
+        </StackPanel>
+        <StackPanel Grid.Row="1" Spacing="8">
+          <Button Command="{Binding Studio.NewCommand}" Classes="primary action">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <i:MaterialIcon Kind="Plus" Width="20" Height="20"/>
+              <TextBlock Text="{Binding Studio.Labels.NewProject}" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Button>
+          <Button Command="{Binding Studio.OpenCommand}" Classes="tool action">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <i:MaterialIcon Kind="FolderOpenOutline" Width="20" Height="20"/>
+              <TextBlock Text="{Binding Studio.Labels.OpenProject}" VerticalAlignment="Center"/>
+            </StackPanel>
+          </Button>
+        </StackPanel>
+        <Button Grid.Row="2" Command="{Binding Studio.SettingsCommand}" Classes="tool action">
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <i:MaterialIcon Kind="CogOutline" Width="20" Height="20"/>
+            <TextBlock Text="{Binding Studio.Labels.Settings}" VerticalAlignment="Center"/>
+          </StackPanel>
+        </Button>
+      </Grid>
+    </Border>
+    <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*" Margin="32,32,32,24" MaxWidth="1000">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16" Margin="0,0,0,22">
+        <TextBlock x:Name="RecentHeading" Text="{Binding Labels.Recent}" Classes="heading" FontSize="22" VerticalAlignment="Center"/>
+        <TextBox Grid.Column="1" Text="{Binding Search,Mode=TwoWay}" PlaceholderText="{Binding Labels.Search}"
+                 Width="232" CornerRadius="6" VerticalContentAlignment="Center">
+          <TextBox.InnerLeftContent>
+            <i:MaterialIcon Kind="Magnify" Width="18" Height="18" Margin="10,0,0,0" Foreground="{DynamicResource StudioMuted}"/>
+          </TextBox.InnerLeftContent>
+        </TextBox>
+      </Grid>
+      <TextBlock Grid.Row="1" Text="{Binding Labels.HistoryError}" IsVisible="{Binding HasError}"
+                 Foreground="{DynamicResource StudioError}" Margin="0,0,0,10"/>
+      <StackPanel Grid.Row="2" IsVisible="{Binding Empty}" Spacing="14" VerticalAlignment="Center" HorizontalAlignment="Center">
+        <i:MaterialIcon Kind="History" Width="46" Height="46" Foreground="{DynamicResource StudioMuted}"/>
+        <TextBlock Text="{Binding EmptyMessage}" FontSize="16" Foreground="{DynamicResource StudioMuted}"/>
+      </StackPanel>
+      <ListBox Grid.Row="2" IsVisible="{Binding !Empty}" ItemsSource="{Binding Projects}" Padding="0"
+               Background="Transparent" BorderThickness="0" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="s:RecentProjectItem">
+            <Border Classes="paper" Padding="4,3,8,3">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="4">
+                <Button Classes="tool" Command="{Binding OpenCommand}" ToolTip.Tip="{Binding Path}"
+                        HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                  <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="14">
+                    <Border Background="{DynamicResource StudioSoft}" Width="40" Height="40" CornerRadius="8">
+                      <i:MaterialIcon Kind="FileDocumentOutline" Width="24" Height="24" Foreground="{DynamicResource StudioAccentText}"/>
+                    </Border>
+                    <StackPanel Grid.Column="1" Spacing="3" VerticalAlignment="Center">
+                      <TextBlock Classes="heading" Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+                      <TextBlock Text="{Binding Path}" TextTrimming="CharacterEllipsis" FontSize="12" Foreground="{DynamicResource StudioMuted}"/>
+                    </StackPanel>
+                    <TextBlock Grid.Column="2" Text="{Binding Detail}" Classes="availability"
+                               Classes.missing="{Binding IsMissing}" FontSize="12" VerticalAlignment="Center"/>
+                  </Grid>
+                </Button>
+                <Button Grid.Column="1" Classes="tool" Command="{Binding RemoveCommand}" ToolTip.Tip="{Binding RemoveLabel}"
+                        AutomationProperties.Name="{Binding RemoveLabel}" Padding="8" VerticalAlignment="Center">
+                  <i:MaterialIcon Kind="Close" Width="16" Height="16" Foreground="{DynamicResource StudioMuted}"/>
+                </Button>
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </Grid>
+  </Grid>
+</UserControl>

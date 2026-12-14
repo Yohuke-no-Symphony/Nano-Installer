@@ -1,0 +1,137 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:w="using:NanoInstaller.Wizard" x:Class="NanoInstaller.Wizard.WizardView"
+             x:DataType="w:WizardViewModel" Background="{Binding Background}" Foreground="{Binding Foreground}">
+  <UserControl.Styles>
+    <Style Selector="TextBlock.caption">
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="Opacity" Value="0.74" />
+    </Style>
+    <Style Selector="Button">
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="BorderBrush" Value="#305E7595"/>
+      <Setter Property="Background" Value="#115E7595"/>
+      <Setter Property="CornerRadius" Value="7" />
+      <Setter Property="Padding" Value="16,9" />
+      <Setter Property="HorizontalContentAlignment" Value="Center" />
+    </Style>
+    <Style Selector="ItemsControl.choices">
+      <Setter Property="ItemTemplate">
+        <DataTemplate x:DataType="w:WizardChoice">
+          <CheckBox Content="{Binding Name}" IsChecked="{Binding Selected,Mode=TwoWay}" IsEnabled="{Binding IsEnabled}" IsVisible="{Binding Visible}"/>
+        </DataTemplate>
+      </Setter>
+    </Style>
+  </UserControl.Styles>
+  <Grid ColumnDefinitions="226,*">
+    <Border Background="{Binding Panel}" Padding="22,30,22,22">
+      <Grid RowDefinitions="Auto,*,Auto">
+        <StackPanel Spacing="6">
+          <Grid HorizontalAlignment="Left" Width="50" Height="50" Margin="0,0,0,7">
+            <Border CornerRadius="14" Background="{Binding Accent}" IsVisible="{Binding !HasLogo}">
+              <PathIcon Width="27" Height="27" Foreground="{Binding Contrast}"
+                        Data="M12,1 L22,6 L12,11 L2,6 Z M2,8 L11,12.5 L11,23 L2,18 Z M22,8 L13,12.5 L13,23 L22,18 Z"/>
+            </Border>
+            <Image Source="{Binding Logo}" IsVisible="{Binding HasLogo}" Stretch="Uniform"/>
+          </Grid>
+          <TextBlock Text="{Binding Name}" FontSize="20" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"/>
+          <TextBlock Text="{Binding Version}" Classes="caption"/>
+        </StackPanel>
+        <ItemsControl Grid.Row="1" ItemsSource="{Binding Steps}" VerticalAlignment="Center">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="w:WizardStep">
+              <Border Background="{Binding Background}" CornerRadius="8" Padding="10,11" Margin="0,2">
+                <Grid ColumnDefinitions="30,*">
+                  <TextBlock Text="{Binding Index}" Foreground="{Binding Foreground}" Opacity="0.76" FontSize="12" VerticalAlignment="Center"/>
+                  <TextBlock Grid.Column="1" Text="{Binding Title}" FontWeight="SemiBold" Foreground="{Binding Foreground}" TextTrimming="CharacterEllipsis" FontSize="14"/>
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <ComboBox Grid.Row="2" HorizontalAlignment="Stretch" ItemsSource="{Binding Languages}" IsVisible="{Binding MultipleLanguages}"
+                  SelectedItem="{Binding Language,Mode=TwoWay}" IsEnabled="{Binding !Busy}"/>
+      </Grid>
+    </Border>
+    <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto,Auto" Margin="32,30,32,24">
+      <StackPanel Spacing="8">
+        <TextBlock Text="{Binding Title}" FontSize="25" FontWeight="SemiBold" TextWrapping="Wrap"/>
+        <TextBlock Text="{Binding Description}" IsVisible="{Binding HasDescription}" TextWrapping="Wrap" Opacity=".76"/>
+      </StackPanel>
+      <ScrollViewer Grid.Row="1" Margin="0,20,0,12" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Spacing="12">
+          <Image Source="{Binding Banner}" IsVisible="{Binding HasBanner}" MaxHeight="115" Stretch="UniformToFill"/>
+          <TextBlock Text="{Binding Body}" IsVisible="{Binding HasBody}" TextWrapping="Wrap"/>
+          <StackPanel IsVisible="{Binding Welcome}" Spacing="12">
+            <Border Background="{Binding Panel}" CornerRadius="15" MinHeight="130" IsVisible="{Binding !HasBanner}">
+              <Grid ColumnDefinitions="Auto,*" Margin="24" ColumnSpacing="20">
+                <Grid Width="66" Height="66">
+                  <Image Source="{Binding Logo}" IsVisible="{Binding HasLogo}"/>
+                  <PathIcon Foreground="{Binding Accent}" Width="56" Height="56" IsVisible="{Binding !HasLogo}"
+                            Data="M12,1 L22,6 L12,11 L2,6 Z M2,8 L11,12.5 L11,23 L2,18 Z M22,8 L13,12.5 L13,23 L22,18 Z"/>
+                </Grid>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="6">
+                  <TextBlock Text="{Binding Name}" FontSize="20" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                  <TextBlock Text="{Binding Version}" Opacity=".72"/>
+                </StackPanel>
+              </Grid>
+            </Border>
+          </StackPanel>
+          <CheckBox IsVisible="{Binding License}" IsChecked="{Binding Accepted,Mode=TwoWay}" Content="{Binding Labels.Accept}"/>
+          <StackPanel IsVisible="{Binding Settings}" Spacing="8">
+            <TextBlock Text="{Binding Labels.Scope}" FontWeight="SemiBold"/>
+            <WrapPanel IsEnabled="{Binding CanChangeLocation}">
+              <RadioButton IsChecked="{Binding CurrentUser,Mode=TwoWay}" GroupName="Scope" Content="{Binding Labels.CurrentUser}" Margin="0,0,18,0"/>
+              <RadioButton Name="AllUsers" IsChecked="{Binding AllUsers,Mode=TwoWay}" GroupName="Scope" Content="{Binding Labels.AllUsers}"/>
+            </WrapPanel>
+            <TextBlock Text="{Binding Labels.Directory}" FontWeight="SemiBold" Margin="0,6,0,0"/>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsEnabled="{Binding CanChangeLocation}">
+              <TextBox Name="Destination" Text="{Binding Directory,Mode=TwoWay}" VerticalContentAlignment="Center"/>
+              <Button Grid.Column="1" Content="{Binding Labels.Browse}" Command="{Binding BrowseCommand}"/>
+            </Grid>
+            <TextBlock Text="{Binding Space}" Classes="caption"/>
+            <WrapPanel>
+              <CheckBox Name="DesktopShortcut" IsChecked="{Binding DesktopShortcut,Mode=TwoWay}" Content="{Binding Labels.Desktop}" Margin="0,0,18,0"/>
+              <CheckBox IsChecked="{Binding StartMenuShortcut,Mode=TwoWay}" Content="{Binding Labels.Menu}"/>
+            </WrapPanel>
+            <TextBlock Text="{Binding Labels.Components}" FontWeight="SemiBold" IsVisible="{Binding HasComponents}"/>
+            <ItemsControl Classes="choices" ItemsSource="{Binding Components}" IsVisible="{Binding HasComponents}"/>
+            <TextBlock Text="{Binding Labels.Tasks}" FontWeight="SemiBold" IsVisible="{Binding HasTasks}"/>
+            <ItemsControl Classes="choices" ItemsSource="{Binding Tasks}" IsVisible="{Binding HasTasks}"/>
+          </StackPanel>
+          <Border IsVisible="{Binding Summary}" Background="{Binding Panel}" CornerRadius="12" Padding="20">
+            <StackPanel Spacing="9">
+              <TextBlock Text="{Binding Labels.Directory}" Classes="caption"/>
+              <TextBlock Text="{Binding Directory}" TextWrapping="Wrap" FontWeight="SemiBold"/>
+              <TextBlock Text="{Binding Scope}"/>
+              <TextBlock Text="{Binding Shortcuts}" TextWrapping="Wrap"/>
+              <TextBlock Text="{Binding Features}" TextWrapping="Wrap"/>
+              <TextBlock Text="{Binding Space}" Classes="caption"/>
+            </StackPanel>
+          </Border>
+          <StackPanel IsVisible="{Binding Installing}" Spacing="15" Margin="0,22,0,0">
+            <ProgressBar Value="{Binding Fraction}" Maximum="1" Foreground="{Binding Accent}" Height="9" CornerRadius="5"/>
+            <TextBlock Text="{Binding Status}" TextWrapping="Wrap"/>
+          </StackPanel>
+          <StackPanel IsVisible="{Binding Finished}" Spacing="16">
+            <PathIcon Foreground="{Binding Accent}" HorizontalAlignment="Left" Width="50" Height="50"
+                      Data="M1,13 L5,9 L10,14 L21,3 L25,7 L10,22 Z"/>
+            <TextBlock Text="{Binding Directory}" TextWrapping="Wrap"/>
+            <CheckBox Name="Launch" Content="{Binding LaunchCaption}" IsChecked="{Binding LaunchApplication,Mode=TwoWay}"/>
+          </StackPanel>
+          <ContentControl Name="Extension" HorizontalContentAlignment="Stretch"/>
+        </StackPanel>
+      </ScrollViewer>
+      <StackPanel Grid.Row="2" Spacing="8" Margin="0,0,0,12">
+        <TextBlock Text="{Binding Error}" IsVisible="{Binding HasError}" Foreground="#DA5143" TextWrapping="Wrap" MaxLines="4" TextTrimming="CharacterEllipsis"/>
+        <TextBlock Text="{Binding Labels.PreviewMessage}" IsVisible="{Binding Preview}" Classes="caption"/>
+      </StackPanel>
+      <Grid Grid.Row="3" ColumnDefinitions="*,Auto,Auto" ColumnSpacing="9">
+        <Button IsVisible="{Binding CanCancel}" Content="{Binding Labels.Cancel}" Command="{Binding CancelCommand}" IsCancel="True"/>
+        <Button Grid.Column="1" IsVisible="{Binding CanBack}" Content="{Binding Labels.Back}" Command="{Binding BackCommand}"/>
+        <Button Grid.Column="2" Name="Primary" Content="{Binding PrimaryText}" IsEnabled="{Binding CanAdvance}" MinWidth="100"
+                IsVisible="{Binding !Busy}" Background="{Binding Accent}" Foreground="{Binding Contrast}" FontWeight="SemiBold"
+                IsDefault="True" BorderThickness="0" Command="{Binding NextCommand}"/>
+      </Grid>
+    </Grid>
+  </Grid>
+</UserControl>

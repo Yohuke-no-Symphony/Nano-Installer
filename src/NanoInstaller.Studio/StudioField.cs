@@ -1,0 +1,68 @@
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+
+namespace NanoInstaller.Studio;
+
+internal sealed class StudioField : ObservableObject
+{
+    private string value;
+    private readonly Action<string> commit;
+
+    internal StudioField(string group, string key, string initial, string[] choices, Action<string> commit,
+        Action navigate, Func<bool, Task<string?>> browse, Action<string> select, StudioLabels labels)
+    {
+        Key = key;
+        value = initial;
+        Choices = choices;
+        this.commit = commit;
+        Navigate = new(navigate);
+        var target = (group, key) switch
+        {
+            ("Controls", "Page" or "OnPage" or "Target") or ("Layout", "StartPage") or ("Pages", "Next") => "Pages",
+            ("Controls", "Parent") or ("Layout", "Root") => "Controls",
+            ("Controls", "Style") => "Styles",
+            _ => null
+        };
+        ReferenceLabel = labels.Pick("Select referenced item", "定位引用项", "参照先を選択");
+        if (target != null)
+        {
+            Follow = new(() => select(target + "." + Value));
+        }
+        CanBrowseFolder = group == "Files" && key == "Source";
+        CanBrowseFile = CanBrowseFolder || (group, key) is ("Theme", "Logo" or "Banner") or ("Setup" or "Window", "Icon") or ("Controls", "Source");
+        BrowseFile = new(() => AcceptAsync(false));
+        BrowseFolder = new(() => AcceptAsync(true));
+
+        async Task AcceptAsync(bool folder)
+        {
+            if (await browse(folder) is { } path)
+            {
+                Value = path;
+            }
+        }
+    }
+
+    public string Key { get; }
+    public string[] Choices { get; }
+    public bool HasChoices => Choices.Length != 0;
+    public bool CanBrowseFile { get; }
+    public bool CanBrowseFolder { get; }
+    public RelayCommand Navigate { get; }
+    public RelayCommand? Follow { get; }
+    public bool CanFollow => Follow != null && Value.Length > 0;
+    public string ReferenceLabel { get; }
+    public AsyncRelayCommand BrowseFile { get; }
+    public AsyncRelayCommand BrowseFolder { get; }
+    public string Value
+    {
+        get => value;
+        set
+        {
+            if (value is not null && SetProperty(ref this.value, value))
+            {
+                OnPropertyChanged(nameof(CanFollow));
+                commit(value);
+            }
+        }
+    }
+}

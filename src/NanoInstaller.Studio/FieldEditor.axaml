@@ -1,0 +1,57 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="using:NanoInstaller.Studio" x:Class="NanoInstaller.Studio.FieldEditor"
+             x:DataType="s:StudioViewModel">
+  <Grid>
+    <Grid RowDefinitions="Auto,*" IsVisible="{Binding IsCollection}" RowSpacing="10">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6" Margin="0,6,8,0" IsEnabled="{Binding CanEdit}">
+        <TextBox Text="{Binding NewId,Mode=TwoWay}" PlaceholderText="{Binding Labels.Name}" VerticalContentAlignment="Center"/>
+        <Button Grid.Column="1" Content="{Binding Labels.Add}" Command="{Binding AddCommand}"/>
+      </Grid>
+      <ListBox Grid.Row="1" ItemsSource="{Binding Children}" Background="Transparent" BorderThickness="0">
+        <ListBox.ItemTemplate>
+          <DataTemplate x:DataType="x:String">
+            <Button Content="{Binding}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                    Command="{Binding $parent[s:FieldEditor].((s:StudioViewModel)DataContext).SelectCommand}" CommandParameter="{Binding}"
+                    Background="{DynamicResource StudioBackground}" BorderThickness="0"/>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+    </Grid>
+    <ScrollViewer IsVisible="{Binding !IsCollection}" HorizontalScrollBarVisibility="Disabled">
+      <StackPanel Margin="0,6,8,12">
+        <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,12" ColumnSpacing="5" IsVisible="{Binding Designer.CanRename}">
+          <TextBox Text="{Binding Designer.Identifier,Mode=TwoWay}" PlaceholderText="{Binding Labels.Name}" VerticalContentAlignment="Center"/>
+          <Button Grid.Column="1" Content="{Binding Designer.RenameLabel}" Command="{Binding Designer.RenameSelectedCommand}"/>
+        </Grid>
+        <ItemsControl ItemsSource="{Binding Fields}" IsEnabled="{Binding Designer.CanEditProperties}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="s:StudioField">
+              <StackPanel Spacing="6" Margin="0,0,0,14">
+                <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto">
+                  <TextBlock Text="{Binding Key}" Foreground="{DynamicResource StudioMuted}" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"/>
+                  <Button Grid.Column="1" Command="{Binding BrowseFile}" IsVisible="{Binding CanBrowseFile}" Padding="6,3">
+                    <PathIcon Width="13" Height="13" Data="M4,1 L14,1 L20,7 L20,23 L4,23 Z M6,3 L6,21 L18,21 L18,9 L12,9 L12,3 Z M14,4 L14,7 L17,7 Z"/>
+                  </Button>
+                  <Button Grid.Column="2" Command="{Binding BrowseFolder}" IsVisible="{Binding CanBrowseFolder}" Padding="6,3" Margin="3,0">
+                    <PathIcon Width="15" Height="13" Data="M1,3 L10,3 L13,6 L23,6 L23,21 L1,21 Z M3,8 L3,19 L21,19 L21,8 Z"/>
+                  </Button>
+                  <Button Grid.Column="3" Command="{Binding Follow}" IsVisible="{Binding CanFollow}" Padding="6,3"
+                          ToolTip.Tip="{Binding ReferenceLabel}" AutomationProperties.Name="{Binding ReferenceLabel}"
+                          Foreground="{DynamicResource StudioAccentText}" Background="Transparent" BorderThickness="0">
+                    <PathIcon Width="13" Height="13" Data="M13 2H22V11H20V5.4L10 15.4L8.6 14L18.6 4H13Z M3 5H10V7H5V19H17V14H19V21H3Z"/>
+                  </Button>
+                  <Button Grid.Column="4" Command="{Binding Navigate}" Background="Transparent" Padding="6,0"
+                          Foreground="{DynamicResource StudioAccentText}" BorderThickness="0" Content="&lt;/&gt;" FontSize="11"/>
+                </Grid>
+                <TextBox Text="{Binding Value,Mode=TwoWay}" IsVisible="{Binding !HasChoices}" CornerRadius="6"
+                         MinHeight="34" Padding="9,5" VerticalContentAlignment="Center"/>
+                <ComboBox ItemsSource="{Binding Choices}" SelectedItem="{Binding Value,Mode=TwoWay}" IsVisible="{Binding HasChoices}"
+                          HorizontalAlignment="Stretch" CornerRadius="6"/>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </ScrollViewer>
+  </Grid>
+</UserControl>

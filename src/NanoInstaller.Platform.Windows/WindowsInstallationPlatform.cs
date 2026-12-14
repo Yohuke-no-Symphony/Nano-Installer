@@ -1,0 +1,365 @@
+using System.Diagnostics;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Microsoft.Win32;
+using NanoInstaller.Core;
+using NanoInstaller.Engine;
+using static NanoInstaller.Platform.Windows.WindowsRegistration;
+
+namespace NanoInstaller.Platform.Windows;
+
+/// <summary>Scopes Windows registration, shell links, PATH and NSIS migration to the selected product.</summary>
+public sealed class WindowsInstallationPlatform : IInstallationPlatform
+{
+    private const string OWNED_LINKS = "NanoShortcutHashes";
+    private const string OWNED_PATHS = "NanoPathEntries";
+    private const string PENDING = @"Software\NanoInstaller";
+    private const string REGISTRY_BACKUP = "registry.json";
+    private static readonly StringComparer Comparer = StringComparer.OrdinalIgnoreCase;
+
+    /// <inheritdoc />
+    public string? Find(string productId, bool allUsers)
+    {
+        using var root = Open(allUsers);
+        return Read(root, Key(productId), "InstallLocation").Value;
+    }
+
+    /// <summary>Locates an interrupted transaction even after a legacy uninstaller removed its registration.</summary>
+    public string? Pending(string id, bool allUsers)
+    {
+        using var root = Open(allUsers);
+        var marker = Read(root, PENDING, "Pending-" + id).Value;
+        return marker is { Length: > 64 } ? marker[64..] : null;
+    }
+
+    /// <inheritdoc />
+    public void Validate(string directory, bool allUsers) => WindowsAccess.Validate(directory, allUsers);
+
+    /// <inheritdoc />
+    public void Track(InstallChange change, bool active)
+    {
+        using var root = Open(change.AllUsers);
+        Write(root, new(PENDING, "Pending-" + change.ProductId, active ? RecoveryMarker(change) : null));
+    }
+
+    /// <inheritdoc />
+    public void ValidateRecovery(InstallChange change)
+    {
+        using var root = Open(change.AllUsers);
+        if (Read(root, PENDING, "Pending-" + change.ProductId).Value != RecoveryMarker(change))
+        {
+            throw new InvalidDataException("The transaction journal does not match the registered recovery marker.");
+        }
+    }
+
+    private static string RecoveryMarker(InstallChange change)
+    {
+        using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+        hash.AppendData(JsonSerializer.SerializeToUtf8Bytes(change, EngineJson.Default.InstallChange));
+        using var snapshot = File.OpenRead(InstallPaths.Child(change.Directory, InstallPaths.WORKSPACE + "/" + REGISTRY_BACKUP));
+        hash.AppendData(SHA256.HashData(snapshot));
+        return Convert.ToHexString(hash.GetHashAndReset()) + change.Directory;
+    }
+
+    /// <inheritdoc />
+    public void Capture(InstallChange change, string workspace)
+    {
+        using var root = Open(change.AllUsers);
+        var previous = Entries(change.Previous).ToArray();
+        if (change.Previous != null && previous.Single(value => value.Name == INVENTORY_HASH && value.Path == Key(change.ProductId)).Value !=
+            Read(root, Key(change.ProductId), INVENTORY_HASH).Value)
+        {
+            throw new InvalidDataException("Installation inventory does not match the recorded product.");
+        }
+        var values = new List<RegistryEntry>();
+        foreach (var item in previous.Concat(Entries(change.Next)))
+        {
+            var existing = Read(root, item.Path, item.Name);
+            if (existing.Value != null && !previous.Any(old => Matches(old, item)) &&
+                !(change.Legacy && Comparer.Equals(item.Path, Key(change.LegacyId!))))
+            {
+                throw new IOException($"Refusing to overwrite an unowned registry value: {item.Path}\\{item.Name}");
+            }
+            values.Add(existing);
+        }
+        if (change.Legacy)
+        {
+            CheckLegacyLinks(change);
+            var path = Key(change.LegacyId!);
+            using var old = root.OpenSubKey(path) ?? throw new InvalidDataException("Missing legacy registration.");
+            values.AddRange(old.GetValueNames().Select(name => Read(root, path, name)));
+        }
+        values.Add(Read(root, Key(change.ProductId), OWNED_PATHS));
+        values.Add(Read(root, Key(change.ProductId), OWNED_LINKS));
+        if (HasPathChange(change))
+        {
+            values.Add(Read(root, EnvironmentKey(change.AllUsers), "Path"));
+        }
+        using (var output = File.Create(Path.Combine(workspace, REGISTRY_BACKUP)))
+        {
+            JsonSerializer.Serialize(output, values.ToArray(), RegistryJson.Default.RegistryEntryArray);
+            output.Flush(true);
+        }
+        var previousLinks = Links(change.Previous).ToHashSet(Comparer);
+        var index = 0;
+        foreach (var link in AffectedLinks(change))
+        {
+            if (File.Exists(link))
+            {
+                if (!previousLinks.Contains(link) && !change.Legacy)
+                {
+                    throw new IOException($"Refusing to replace unowned shortcut: {link}");
+                }
+                File.Copy(link, Path.Combine(workspace, $"shortcut-{index}"));
+            }
+            index++;
+        }
+    }
+
+    /// <inheritdoc />
+    public void Migrate(InstallChange change)
+    {
+        using var root = Open(change.AllUsers);
+        var path = Key(change.LegacyId!);
+        var binary = InstallPaths.Child(change.Directory, InstallPaths.UNINSTALLER);
+        var registered = Read(root, path, "UninstallString").Value;
+        var scope = change.Next!.Options.Scope;
+        if (!Comparer.Equals(registered, $"\"{binary}\" /{scope}") ||
+            !Comparer.Equals(Find(change.LegacyId!, change.AllUsers), change.Directory))
+        {
+            throw new InvalidDataException("Inconsistent legacy uninstaller or product registration.");
+        }
+        if (change.AllUsers)
+        {
+            WindowsAccess.RequireProtected(new FileInfo(binary));
+        }
+        CheckLegacyLinks(change);
+        var start = new ProcessStartInfo(binary)
+        {
+            UseShellExecute = false,
+            WorkingDirectory = change.Directory,
+            Arguments = $"/S /{scope} _?={change.Directory}"
+        };
+        using var process = Process.Start(start) ?? throw new IOException("Unable to start legacy uninstaller.");
+        process.WaitForExit();
+        if (process.ExitCode != 0 || Find(change.LegacyId!, change.AllUsers) != null)
+        {
+            throw new IOException("Legacy uninstall did not complete successfully.");
+        }
+        File.Delete(binary);
+    }
+
+    /// <inheritdoc />
+    public void Apply(InstallChange change)
+    {
+        using var root = Open(change.AllUsers);
+        var nextEntries = Entries(change.Next).ToArray();
+        foreach (var previous in Entries(change.Previous))
+        {
+            if (!nextEntries.Any(item => Matches(previous, item)) && Read(root, previous.Path, previous.Name).Value == previous.Value)
+            {
+                Write(root, previous with { Value = null });
+            }
+        }
+        foreach (var item in nextEntries)
+        {
+            Write(root, item);
+        }
+        if (HasPathChange(change))
+        {
+            UpdatePath(root, change);
+        }
+        UpdateLinks(root, change);
+    }
+
+    private static void CheckLegacyLinks(InstallChange change)
+    {
+        var legacy = LegacyInstallation.Detect(change.Directory, change.AllUsers)
+            ?? throw new InvalidDataException("Missing legacy installation state.");
+        if (legacy.DesktopShortcut && !change.LegacyLinks.Any(item => Comparer.Equals(item.Get("Location"), "Desktop")))
+        {
+            throw new InvalidDataException("Legacy migration requires an explicit desktop shortcut definition.");
+        }
+        foreach (var item in change.LegacyLinks)
+        {
+            var link = Shortcut(item, change.AllUsers);
+            if (!File.Exists(link) || !legacy.DesktopShortcut && Comparer.Equals(item.Get("Location"), "Desktop"))
+            {
+                continue;
+            }
+            var target = item.Get("Target", change.Next!.EntryPoint);
+            var arguments = Comparer.Equals(target, InstallPaths.UNINSTALLER) ? "/" + change.Next.Options.Scope : item.Get("Arguments");
+            if (!ShellShortcut.Matches(link, InstallPaths.Child(change.Directory, target), Interpolate(change.Next, arguments)))
+            {
+                throw new IOException($"The legacy shortcut was changed. Move it before migrating: {link}");
+            }
+        }
+    }
+
+    private static string Digest(string link)
+    {
+        using var stream = File.OpenRead(link);
+        return Convert.ToHexString(SHA256.HashData(stream));
+    }
+
+    private static Dictionary<string, string> LinkHashes(RegistryKey root, InstallChange change)
+    {
+        var data = Read(root, Key(change.ProductId), OWNED_LINKS).Value;
+        return data == null ? new(Comparer) : new(JsonSerializer.Deserialize(data, RegistryJson.Default.DictionaryStringString)
+            ?? throw new InvalidDataException("Invalid shortcut inventory."), Comparer);
+    }
+
+    private static void UpdateLinks(RegistryKey root, InstallChange change)
+    {
+        var existing = LinkHashes(root, change);
+        var created = new Dictionary<string, string>(Comparer);
+        var key = Key(change.ProductId);
+        void Record() => Write(root, new(key, OWNED_LINKS, created.Count == 0 ? null :
+            JsonSerializer.Serialize(created, RegistryJson.Default.DictionaryStringString)));
+
+        var previous = Links(change.Previous).ToHashSet(Comparer);
+        foreach (var link in previous.Except(Links(change.Next), Comparer))
+        {
+            if (File.Exists(link) && existing.TryGetValue(link, out var hash) && Digest(link) == hash)
+            {
+                RemoveLink(link, change.AllUsers);
+            }
+        }
+        if (change.Next is { } next)
+        {
+            foreach (var item in next.Shortcuts)
+            {
+                var target = InstallPaths.Child(next.Directory, item.Get("Target", next.EntryPoint));
+                var link = Shortcut(item, next.AllUsers);
+                var replace = File.Exists(link);
+                if (replace && !previous.Contains(link))
+                {
+                    throw new IOException($"Refusing to overwrite an unowned shortcut: {link}");
+                }
+                if (replace && (!existing.TryGetValue(link, out var hash) || Digest(link) != hash))
+                {
+                    continue;
+                }
+                var temporary = Path.Combine(Path.GetDirectoryName(link)!, $"Nano-{Guid.NewGuid():N}.lnk");
+                try
+                {
+                    ShellShortcut.Save(temporary, target, Interpolate(next, item.Get("Arguments")));
+                    created.Add(link, Digest(temporary));
+                    Record();
+                    File.Move(temporary, link, replace);
+                }
+                finally
+                {
+                    File.Delete(temporary);
+                }
+            }
+        }
+        Record();
+    }
+
+    /// <inheritdoc />
+    public void Restore(InstallChange change, string workspace)
+    {
+        using var root = Open(change.AllUsers);
+        using var input = File.OpenRead(InstallPaths.Child(workspace, REGISTRY_BACKUP));
+        var entries = JsonSerializer.Deserialize(input, RegistryJson.Default.RegistryEntryArray)
+            ?? throw new InvalidDataException("Invalid registration backup.");
+        var written = LinkHashes(root, change);
+        foreach (var item in entries)
+        {
+            Write(root, item);
+        }
+        if (HasPathChange(change))
+        {
+            WindowsAccess.BroadcastEnvironment();
+        }
+        var index = 0;
+        foreach (var link in AffectedLinks(change))
+        {
+            var file = InstallPaths.Child(workspace, $"shortcut-{index++}");
+            if (File.Exists(link) && (!written.TryGetValue(link, out var hash) || Digest(link) != hash))
+            {
+                continue;
+            }
+            if (File.Exists(file))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(link)!);
+                File.Copy(file, link, true);
+            }
+            else
+            {
+                RemoveLink(link, change.AllUsers);
+            }
+        }
+    }
+
+    private static bool Matches(RegistryEntry left, RegistryEntry right) =>
+        Comparer.Equals(left.Path, right.Path) && Comparer.Equals(left.Name, right.Name);
+
+    private static bool HasPathChange(InstallChange change) =>
+        (change.Previous?.Actions ?? []).Concat(change.Next?.Actions ?? []).Any(item => Comparer.Equals(item.Get("Type"), "AddToPath"));
+
+    private static void UpdatePath(RegistryKey root, InstallChange change)
+    {
+        var path = Read(root, EnvironmentKey(change.AllUsers), "Path");
+        var ownership = Read(root, Key(change.ProductId), OWNED_PATHS);
+        var old = (ownership.Value ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries);
+        var segments = (path.Value ?? "").Split(';').Where(segment => !old.Contains(segment, Comparer)).ToList();
+        List<string> added = [];
+        foreach (var action in change.Next?.Actions ?? [])
+        {
+            if (!Comparer.Equals(action.Get("Type"), "AddToPath"))
+            {
+                continue;
+            }
+            var target = action.Get("Target", ".");
+            var directory = target == "." ? change.Directory : InstallPaths.Child(change.Directory, target);
+            if (directory.IndexOfAny([';', '%']) >= 0)
+            {
+                throw new InvalidDataException("PATH entries cannot contain semicolons or percent signs.");
+            }
+            if (!segments.Contains(directory, Comparer))
+            {
+                added.Add(directory);
+                segments.Add(directory);
+            }
+        }
+        if (path.Value == null && segments.Count > 0 && segments[0].Length == 0)
+        {
+            segments.RemoveAt(0);
+        }
+        var value = string.Join(';', segments);
+        Write(root, path with { Value = value.Length > 0 ? value : null });
+        Write(root, ownership with { Value = added.Count > 0 ? string.Join(';', added) : null });
+        WindowsAccess.BroadcastEnvironment();
+    }
+
+    private static IEnumerable<string> AffectedLinks(InstallChange change) =>
+        Links(change.Previous).Concat(Links(change.Next)).Concat(change.LegacyLinks.Select(item => Shortcut(item, change.AllUsers)))
+            .Distinct(Comparer);
+
+    private static IEnumerable<string> Links(InstallRecord? record) =>
+        record == null ? [] : record.Shortcuts.Select(item => Shortcut(item, record.AllUsers));
+
+    private static string Shortcut(PlanItem item, bool allUsers)
+    {
+        var desktop = Comparer.Equals(item.Get("Location"), "Desktop");
+        var folder = desktop
+            ? allUsers ? Environment.SpecialFolder.CommonDesktopDirectory : Environment.SpecialFolder.DesktopDirectory
+            : allUsers ? Environment.SpecialFolder.CommonPrograms : Environment.SpecialFolder.Programs;
+        var parent = Environment.GetFolderPath(folder, Environment.SpecialFolderOption.DoNotVerify);
+        return InstallPaths.Child(InstallPaths.Root(parent), InstallPaths.Relative(item.Get("Name")) + ".lnk");
+    }
+
+    private static void RemoveLink(string path, bool allUsers)
+    {
+        File.Delete(path);
+        var programs = Environment.GetFolderPath(allUsers ? Environment.SpecialFolder.CommonPrograms : Environment.SpecialFolder.Programs);
+        var folder = Path.GetDirectoryName(path)!;
+        if (folder.StartsWith(programs + "\\", StringComparison.OrdinalIgnoreCase) && Directory.Exists(folder) &&
+            !Directory.EnumerateFileSystemEntries(folder).Any())
+        {
+            Directory.Delete(folder);
+        }
+    }
+}

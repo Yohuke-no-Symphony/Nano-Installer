@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../NanoInstaller.Engine/NanoInstaller.Engine.csproj" />
+    <ProjectReference Include="../NanoInstaller.Core/NanoInstaller.Core.csproj" />
+    <InternalsVisibleTo Include="NanoInstaller.Engine.Tests" />
+  </ItemGroup>
+</Project>

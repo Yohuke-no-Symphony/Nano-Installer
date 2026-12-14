@@ -1,0 +1,29 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="using:NanoInstaller.Studio" x:Class="NanoInstaller.Studio.OutputPane" x:DataType="s:StudioViewModel">
+  <UserControl.Styles>
+    <Style Selector="TabItem">
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="Padding" Value="8,4"/>
+      <Setter Property="MinHeight" Value="28"/>
+    </Style>
+    <Style Selector="ListBoxItem">
+      <Setter Property="MinHeight" Value="24"/>
+      <Setter Property="Padding" Value="6,2"/>
+      <Setter Property="FontSize" Value="12"/>
+    </Style>
+  </UserControl.Styles>
+  <Grid RowDefinitions="Auto,*" Background="{DynamicResource StudioSurface}">
+    <ProgressBar Height="2" IsIndeterminate="True" IsVisible="{Binding Busy}"/>
+    <TabControl Grid.Row="1" SelectedIndex="{Binding BottomTab,Mode=TwoWay}" Padding="4,4" Margin="8,0">
+      <TabItem Header="{Binding Labels.Diagnostics}">
+        <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Top">
+          <SelectableTextBlock Text="{Binding DiagnosticText}" TextWrapping="Wrap" Margin="6" Foreground="{DynamicResource StudioMuted}"/>
+          <Button Grid.Column="1" Content="{Binding Labels.Locate}" Command="{Binding LocateErrorCommand}" IsVisible="{Binding CanLocateError}"/>
+        </Grid>
+      </TabItem>
+      <TabItem Header="{Binding Labels.Output}"><ListBox ItemsSource="{Binding Output}" BorderThickness="0" Background="Transparent"/></TabItem>
+      <TabItem Header="{Binding Labels.Files}"><ListBox ItemsSource="{Binding Files}" BorderThickness="0" Background="Transparent"/></TabItem>
+      <TabItem Header="{Binding Labels.Stats}"><SelectableTextBlock Text="{Binding Statistics}" TextWrapping="Wrap" Margin="10"/></TabItem>
+    </TabControl>
+  </Grid>
+</UserControl>

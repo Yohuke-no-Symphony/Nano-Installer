@@ -1,0 +1,34 @@
+<Project>
+  <PropertyGroup>
+    <NanoCMakeArguments Condition="$([MSBuild]::IsOSPlatform('Windows')) and '$(NanoCMakeArguments)' == ''">-A x64</NanoCMakeArguments>
+    <CodecRoot>$(MSBuildThisFileDirectory)artifacts/codec</CodecRoot>
+    <CodecFile Condition="$([MSBuild]::IsOSPlatform('OSX'))">$(CodecRoot)/libnanocodec.dylib</CodecFile>
+    <CodecFile Condition="$([MSBuild]::IsOSPlatform('Linux'))">$(CodecRoot)/libnanocodec.so</CodecFile>
+    <CodecFile Condition="$([MSBuild]::IsOSPlatform('Windows'))">$(CodecRoot)/Release/nanocodec.dll</CodecFile>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'NanoInstaller.Packaging'">
+    <CodecSource Include="$(MSBuildThisFileDirectory)native/**/*" />
+    <Reference Include="Microsoft.NET.HostModel" HintPath="$(MSBuildToolsPath)/Microsoft.NET.HostModel.dll" Private="true" />
+  </ItemGroup>
+  <Target Name="ResolveNanoDevelopmentFileVersion" BeforeTargets="GetAssemblyVersion"
+          Condition="'$(Version)' == '$(NanoBaseVersion)-dev' and '$(FileVersion)' == '' and '$(DesignTimeBuild)' != 'true' and Exists('$(MSBuildThisFileDirectory).git')">
+    <Exec Command="git rev-list --count HEAD" WorkingDirectory="$(MSBuildThisFileDirectory)"
+          ConsoleToMSBuild="true" IgnoreExitCode="true" StandardOutputImportance="Low" StandardErrorImportance="Low">
+      <Output TaskParameter="ConsoleOutput" PropertyName="_NanoRevisionCount" />
+    </Exec>
+    <PropertyGroup Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('$(_NanoRevisionCount)', '^[0-9]{1,5}$'))">
+      <FileVersion Condition="$(_NanoRevisionCount) &lt;= 65534">$(NanoBaseVersion).$(_NanoRevisionCount)</FileVersion>
+    </PropertyGroup>
+  </Target>
+  <Target Name="BuildNanoCodec" BeforeTargets="CoreCompile" Condition="'$(MSBuildProjectName)' == 'NanoInstaller.Packaging' and '$(DesignTimeBuild)' != 'true'" Inputs="@(CodecSource)" Outputs="$(CodecFile)">
+    <Exec Command="cmake -S &quot;$(MSBuildThisFileDirectory)native&quot; -B &quot;$(CodecRoot)&quot; -DCMAKE_BUILD_TYPE=Release $(NanoCMakeArguments)" />
+    <Exec Command="cmake --build &quot;$(CodecRoot)&quot; --config Release" />
+  </Target>
+  <ItemGroup Condition="'$(MSBuildProjectName)' == 'NanoInstaller.Cli' or '$(MSBuildProjectName)' == 'NanoInstaller.Studio' or '$(MSBuildProjectName)' == 'NanoInstaller.Packaging.Tests'">
+    <Content Include="$(CodecFile)" Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(PublishAot)' == 'true' and '$(RuntimeIdentifier)' == 'win-x64'">
+    <DirectPInvoke Include="nanocodec" />
+    <NativeLibrary Include="$(CodecRoot)/Release/nanocodec_static.lib" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,18 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:s="using:NanoInstaller.Studio"
+        x:Class="NanoInstaller.Studio.SaveTemplateDialog" x:DataType="s:SaveTemplateViewModel"
+        Title="{Binding Labels.Template}" Width="420" SizeToContent="Height" CanResize="False"
+        Background="{DynamicResource StudioSurface}" Foreground="{DynamicResource StudioText}"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" Icon="/Assets/NanoInstaller.png">
+  <StackPanel Margin="24" Spacing="16" IsEnabled="{Binding !Saving}">
+    <StackPanel Spacing="6">
+      <TextBlock Text="{Binding Labels.TemplateName}"/>
+      <TextBox Name="TemplateName" Text="{Binding Name,Mode=TwoWay}"/>
+      <TextBlock Text="{Binding Error}" IsVisible="{Binding !!Error}" TextWrapping="Wrap" Foreground="{DynamicResource StudioError}"/>
+    </StackPanel>
+    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+      <Button Content="{Binding Labels.Cancel}" Click="OnCancel" IsCancel="True"/>
+      <Button Content="{Binding Labels.Save}" Classes="primary" Command="{Binding SaveCommand}" IsDefault="True"/>
+    </StackPanel>
+  </StackPanel>
+</Window>

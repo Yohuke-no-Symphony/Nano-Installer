@@ -1,0 +1,97 @@
+<Application xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:dock="using:Dock.Avalonia.Controls" xmlns:icons="using:Material.Icons.Avalonia" x:Class="NanoInstaller.Studio.App"
+             RequestedThemeVariant="Default" Name="Nano Installer Studio">
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.ThemeDictionaries>
+        <ResourceDictionary x:Key="Light">
+          <SolidColorBrush x:Key="StudioBackground" Color="#EFF2F7"/>
+          <SolidColorBrush x:Key="StudioCanvas" Color="#E4E9F1"/>
+          <SolidColorBrush x:Key="StudioSurface" Color="#FFFFFF"/>
+          <SolidColorBrush x:Key="StudioText" Color="#192438"/>
+          <SolidColorBrush x:Key="StudioMuted" Color="#54617A"/>
+          <SolidColorBrush x:Key="StudioBorder" Color="#D8DFEA"/>
+          <SolidColorBrush x:Key="StudioAccent" Color="#385AD3"/>
+          <SolidColorBrush x:Key="StudioAccentText" Color="#284DBF"/>
+          <SolidColorBrush x:Key="StudioSoft" Color="#E8EEFF"/>
+          <SolidColorBrush x:Key="StudioError" Color="#B42B36"/>
+        </ResourceDictionary>
+        <ResourceDictionary x:Key="Dark">
+          <SolidColorBrush x:Key="StudioBackground" Color="#191C22"/>
+          <SolidColorBrush x:Key="StudioCanvas" Color="#15181E"/>
+          <SolidColorBrush x:Key="StudioSurface" Color="#22262F"/>
+          <SolidColorBrush x:Key="StudioText" Color="#EEF1F9"/>
+          <SolidColorBrush x:Key="StudioMuted" Color="#A9B6CC"/>
+          <SolidColorBrush x:Key="StudioBorder" Color="#393F4A"/>
+          <SolidColorBrush x:Key="StudioAccent" Color="#4563D6"/>
+          <SolidColorBrush x:Key="StudioAccentText" Color="#AFC6FF"/>
+          <SolidColorBrush x:Key="StudioSoft" Color="#313D5E"/>
+          <SolidColorBrush x:Key="StudioError" Color="#FF9D9F"/>
+        </ResourceDictionary>
+      </ResourceDictionary.ThemeDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
+  <Application.Styles>
+    <FluentTheme />
+    <icons:MaterialIconStyles />
+    <DockFluentTheme DensityStyle="Normal"/>
+    <Style Selector="dock|ToolChromeControl">
+      <Setter Property="Background" Value="{DynamicResource StudioSurface}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource StudioBorder}"/>
+    </Style>
+    <Style Selector="dock|ToolChromeControl /template/ Border#PART_Border">
+      <Setter Property="BorderBrush" Value="{DynamicResource StudioBorder}"/>
+    </Style>
+    <Style Selector="dock|ToolChromeControl /template/ Grid#PART_Grip">
+      <Setter Property="MinHeight" Value="30"/>
+      <Setter Property="Background" Value="{DynamicResource StudioSurface}"/>
+    </Style>
+    <Style Selector="dock|ToolChromeControl:active /template/ Grid#PART_Grip">
+      <Setter Property="Background" Value="{DynamicResource StudioSoft}"/>
+    </Style>
+    <Style Selector="dock|ToolChromeControl /template/ TextBlock#PART_Title">
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{DynamicResource StudioMuted}"/>
+    </Style>
+    <Style Selector="dock|ToolChromeControl:active /template/ TextBlock#PART_Title">
+      <Setter Property="Foreground" Value="{DynamicResource StudioAccentText}"/>
+    </Style>
+    <Style Selector="dock|ToolChromeControl /template/ Path">
+      <Setter Property="Fill" Value="{DynamicResource StudioMuted}"/>
+    </Style>
+    <Style Selector="dock|ToolChromeControl:active /template/ Path">
+      <Setter Property="Fill" Value="{DynamicResource StudioAccentText}"/>
+    </Style>
+    <Style Selector="Button.tool">
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="CornerRadius" Value="5"/>
+      <Setter Property="Padding" Value="10,6"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.primary">
+      <Setter Property="Background" Value="{DynamicResource StudioAccent}"/>
+      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="CornerRadius" Value="6"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Padding" Value="18,8"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="Button.primary:pointerover /template/ ContentPresenter">
+      <Setter Property="Background" Value="#4C6EE3"/>
+      <Setter Property="Foreground" Value="White"/>
+    </Style>
+    <Style Selector="TextBlock.heading">
+      <Setter Property="FontSize" Value="15"/>
+      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Foreground" Value="{DynamicResource StudioText}"/>
+    </Style>
+    <Style Selector="Border.paper">
+      <Setter Property="Background" Value="{DynamicResource StudioSurface}"/>
+      <Setter Property="CornerRadius" Value="8"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource StudioBorder}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+    </Style>
+  </Application.Styles>
+</Application>

@@ -1,0 +1,43 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="using:NanoInstaller.Studio" x:Class="NanoInstaller.Studio.DesignSurface" x:DataType="s:StudioViewModel">
+  <Border Background="{DynamicResource StudioCanvas}" CornerRadius="10" ClipToBounds="True">
+    <Grid RowDefinitions="*,Auto">
+      <ScrollViewer Name="Viewport" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+        <Border Background="{DynamicResource StudioSurface}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="18" CornerRadius="7"
+                ClipToBounds="True" BoxShadow="0 5 18 0 #1C23365F">
+          <LayoutTransformControl>
+            <LayoutTransformControl.LayoutTransform>
+              <ScaleTransform ScaleX="{Binding Zoom}" ScaleY="{Binding Zoom}"/>
+            </LayoutTransformControl.LayoutTransform>
+            <Grid Name="PageFrame" Width="848" Height="568">
+              <Grid Name="PageHost" Background="{DynamicResource StudioSurface}" Focusable="True" FocusAdorner="{x:Null}">
+                <Grid.ContextMenu>
+                  <ContextMenu>
+                    <MenuItem Header="{Binding Designer.CopyLabel}" Command="{Binding Designer.CopyCommand}" IsEnabled="{Binding Designer.CanCopy}"/>
+                    <MenuItem Header="{Binding Designer.CutLabel}" Command="{Binding Designer.CutCommand}" IsEnabled="{Binding Designer.CanChange}"/>
+                    <MenuItem Header="{Binding Designer.PasteLabel}" Command="{Binding Designer.PasteCommand}" IsEnabled="{Binding Designer.CanPaste}"/>
+                    <MenuItem Header="{Binding Designer.DuplicateLabel}" Command="{Binding Designer.DuplicateCommand}" IsEnabled="{Binding Designer.CanChange}"/>
+                    <Separator/>
+                    <MenuItem Header="{Binding Designer.HideLabel}" Command="{Binding Designer.ToggleHiddenCommand}" IsVisible="{Binding Designer.IsLayoutElement}" IsEnabled="{Binding Designer.CanEditProperties}"/>
+                    <MenuItem Header="{Binding Designer.LockLabel}" Command="{Binding Designer.ToggleLockCommand}" IsVisible="{Binding Designer.IsLayoutElement}" IsEnabled="{Binding Designer.CanToggleLock}"/>
+                    <MenuItem Header="{Binding Labels.Locate}" Command="{Binding LocateCommand}"/>
+                    <MenuItem Header="{Binding Labels.Remove}" Command="{Binding RemoveCommand}" IsEnabled="{Binding CanDelete}"/>
+                  </ContextMenu>
+                </Grid.ContextMenu>
+              </Grid>
+              <s:DesignerOverlay Name="SelectionLayer" IsHitTestVisible="False"/>
+              <Border Name="DropGuide" IsHitTestVisible="False" BorderBrush="{DynamicResource StudioAccent}"
+                      BorderThickness="3" CornerRadius="7" IsVisible="False"/>
+            </Grid>
+          </LayoutTransformControl>
+        </Border>
+      </ScrollViewer>
+      <Grid Grid.Row="1" ColumnDefinitions="*,Auto,110,Auto" Margin="12,4" ColumnSpacing="10">
+        <TextBlock Text="{Binding Product}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Foreground="{DynamicResource StudioMuted}"/>
+        <TextBlock Grid.Column="1" Text="{Binding Labels.Zoom}" VerticalAlignment="Center" Foreground="{DynamicResource StudioMuted}"/>
+        <Slider Grid.Column="2" Minimum=".3" Maximum="1.5" Value="{Binding Zoom,Mode=TwoWay}" TickFrequency=".05"/>
+        <TextBlock Grid.Column="3" Text="{Binding Zoom,StringFormat={}{0:P0}}" Width="48" VerticalAlignment="Center"/>
+      </Grid>
+    </Grid>
+  </Border>
+</UserControl>

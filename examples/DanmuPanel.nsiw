@@ -1,0 +1,96 @@
+; Nano Installer project
+[Variables]
+Payload=build:path:payload
+ProductVersion=build:string:1.0.0
+FileVersion=build:string:1.0.0.0
+Tag=build:string:v${ProductVersion}
+Icon=build:path:../../Sources/Yohuke.DanmuPanel/Assets/favicon.ico
+
+[Setup]
+Id=Yohuke.DanmuPanel
+Name=Yohuke Danmu Panel
+Publisher=Yohuke no Symphony
+Version=${ProductVersion}
+FileVersion=${FileVersion}
+Tag=${Tag}
+Architecture=win-x64
+EntryPoint=Yohuke.DanmuPanel.exe
+DirectoryName=Yohuke Danmu Panel
+Icon=${Icon}
+Scope=CurrentUser
+DesktopShortcut=false
+StartMenuShortcut=true
+LaunchApplication=true
+
+[Languages]
+Supported=en-US,zh-CN,ja-JP
+
+[Theme]
+Mode=Light
+Accent=#157263
+
+[Pages.Welcome]
+Type=Welcome
+Order=10
+Title=Install Yohuke Danmu Panel
+Title.zh-CN=安装 Yohuke Danmu Panel
+Title.ja-JP=Yohuke Danmu Panel をインストール
+
+[Pages.Options]
+Type=Options
+Order=20
+Title=Installation options
+Title.zh-CN=安装选项
+Title.ja-JP=インストール設定
+
+[Pages.Summary]
+Type=Summary
+Order=30
+Title=Review your choices
+Title.zh-CN=确认安装选项
+Title.ja-JP=設定の確認
+
+[Pages.Progress]
+Type=Progress
+Order=40
+Title=Installing Yohuke Danmu Panel
+Title.zh-CN=正在安装 Yohuke Danmu Panel
+Title.ja-JP=Yohuke Danmu Panel をインストール中
+
+[Pages.Finish]
+Type=Finish
+Order=50
+Title=Yohuke Danmu Panel is ready
+Title.zh-CN=Yohuke Danmu Panel 安装完成
+Title.ja-JP=Yohuke Danmu Panel のインストールが完了しました
+
+[Files.Application]
+Source=${Payload}
+Target=.
+Include=**/*
+Required=Yohuke.DanmuPanel.exe
+KeepEmptyDirectories=true
+
+[Shortcuts.Desktop]
+Location=Desktop
+Name=Danmu Panel
+Target=Yohuke.DanmuPanel.exe
+
+[Shortcuts.Start]
+Location=StartMenu
+Name=Danmu Panel/Danmu Panel
+Target=Yohuke.DanmuPanel.exe
+
+[Shortcuts.Uninstall]
+Location=StartMenu
+Name=Danmu Panel/Uninstall
+Target=Uninstall.exe
+
+[Upgrade]
+Legacy=NSIS
+RegistryId=Yohuke.DanmuPanel
+AllowDowngrade=false
+
+[Output]
+FileName=Yohuke-Danmu-Panel-${ProductVersion}-win-x64-setup.exe
+CompressionLevel=5

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <ApplicationManifest>../windows.manifest</ApplicationManifest>
+    <PublishAot Condition="'$(RuntimeIdentifier)' == 'win-x64'">true</PublishAot>
+    <OptimizationPreference>Size</OptimizationPreference>
+    <IlcFoldIdenticalMethodBodies>true</IlcFoldIdenticalMethodBodies>
+    <StackTraceSupport>false</StackTraceSupport>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../NanoInstaller.Engine/NanoInstaller.Engine.csproj" />
+    <ProjectReference Include="../NanoInstaller.Platform.Windows/NanoInstaller.Platform.Windows.csproj" />
+    <ProjectReference Include="../NanoInstaller.Wizard/NanoInstaller.Wizard.csproj" />
+    <InternalsVisibleTo Include="NanoInstaller.Setup.Tests" />
+    <PackageReference Include="Avalonia.Desktop" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="CommunityToolkit.Mvvm" />
+  </ItemGroup>
+</Project>

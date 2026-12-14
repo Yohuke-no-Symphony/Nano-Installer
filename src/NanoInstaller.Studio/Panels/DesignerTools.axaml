@@ -1,0 +1,52 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:s="using:NanoInstaller.Studio" xmlns:icons="using:Material.Icons.Avalonia"
+             x:Class="NanoInstaller.Studio.DesignerTools" x:DataType="s:StudioViewModel">
+  <UserControl.Styles>
+    <Style Selector="Button.tool">
+      <Setter Property="Width" Value="30"/>
+      <Setter Property="Height" Value="30"/>
+      <Setter Property="Padding" Value="5"/>
+      <Setter Property="HorizontalContentAlignment" Value="Center"/>
+    </Style>
+    <Style Selector="icons|MaterialIcon">
+      <Setter Property="Width" Value="17"/>
+      <Setter Property="Height" Value="17"/>
+    </Style>
+  </UserControl.Styles>
+  <WrapPanel IsEnabled="{Binding CanEdit}">
+    <Button Classes="tool" Command="{Binding Designer.CutCommand}" ToolTip.Tip="{Binding Designer.CutLabel}"
+            IsEnabled="{Binding Designer.CanChange}" AutomationProperties.Name="{Binding Designer.CutLabel}">
+      <icons:MaterialIcon Kind="ContentCut"/>
+    </Button>
+    <Button Classes="tool" Command="{Binding Designer.CopyCommand}" ToolTip.Tip="{Binding Designer.CopyLabel}"
+            IsEnabled="{Binding Designer.CanCopy}" AutomationProperties.Name="{Binding Designer.CopyLabel}">
+      <icons:MaterialIcon Kind="ContentCopy"/>
+    </Button>
+    <Button Classes="tool" Command="{Binding Designer.PasteCommand}" ToolTip.Tip="{Binding Designer.PasteLabel}"
+            IsEnabled="{Binding Designer.CanPaste}" AutomationProperties.Name="{Binding Designer.PasteLabel}">
+      <icons:MaterialIcon Kind="ContentPaste"/>
+    </Button>
+    <Button Classes="tool" Command="{Binding Designer.DuplicateCommand}" ToolTip.Tip="{Binding Designer.DuplicateLabel}"
+            IsEnabled="{Binding Designer.CanChange}" AutomationProperties.Name="{Binding Designer.DuplicateLabel}">
+      <icons:MaterialIcon Kind="ContentDuplicate"/>
+    </Button>
+    <Button Classes="tool" Command="{Binding Designer.ToggleHiddenCommand}" ToolTip.Tip="{Binding Designer.HideLabel}"
+            IsVisible="{Binding UsesLayout}" IsEnabled="{Binding Designer.CanEditProperties}" AutomationProperties.Name="{Binding Designer.HideLabel}">
+      <Grid>
+        <icons:MaterialIcon Kind="EyeOutline" IsVisible="{Binding !Designer.Hidden}"/>
+        <icons:MaterialIcon Kind="EyeOffOutline" IsVisible="{Binding Designer.Hidden}"/>
+      </Grid>
+    </Button>
+    <Button Classes="tool" Command="{Binding Designer.ToggleLockCommand}" ToolTip.Tip="{Binding Designer.LockLabel}"
+            IsVisible="{Binding UsesLayout}" IsEnabled="{Binding Designer.CanToggleLock}" AutomationProperties.Name="{Binding Designer.LockLabel}">
+      <Grid>
+        <icons:MaterialIcon Kind="LockOpenOutline" IsVisible="{Binding !Designer.Locked}"/>
+        <icons:MaterialIcon Kind="LockOutline" IsVisible="{Binding Designer.Locked}"/>
+      </Grid>
+    </Button>
+    <Button Classes="tool" Command="{Binding RemoveCommand}" ToolTip.Tip="{Binding Labels.Remove}" IsEnabled="{Binding CanDelete}"
+            AutomationProperties.Name="{Binding Labels.Remove}">
+      <icons:MaterialIcon Kind="DeleteOutline"/>
+    </Button>
+  </WrapPanel>
+</UserControl>

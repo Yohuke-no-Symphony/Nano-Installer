@@ -1,0 +1,94 @@
+; Nano Installer project
+[Variables]
+Payload=build:path:payload
+ProductVersion=build:string:1.0.0
+FileVersion=build:string:1.0.0.0
+Tag=build:string:v${ProductVersion}
+
+[Setup]
+Id=MyApp
+Name=My App
+Publisher=My Company
+Version=${ProductVersion}
+FileVersion=${FileVersion}
+Tag=${Tag}
+Architecture=win-x64
+EntryPoint=MyApp.exe
+DirectoryName=My App
+Scope=CurrentUser
+DesktopShortcut=false
+StartMenuShortcut=true
+LaunchApplication=true
+
+[Languages]
+Supported=en-US,zh-CN,ja-JP
+
+[Theme]
+Mode=Light
+Accent=#365AD0
+
+[Pages.Welcome]
+Type=Welcome
+Order=10
+Title=Install My App
+Title.zh-CN=安装 My App
+Title.ja-JP=My App をインストール
+
+[Pages.Options]
+Type=Options
+Order=20
+Title=Installation options
+Title.zh-CN=安装选项
+Title.ja-JP=インストール設定
+
+[Pages.Summary]
+Type=Summary
+Order=30
+Title=Review your choices
+Title.zh-CN=确认安装选项
+Title.ja-JP=設定の確認
+
+[Pages.Progress]
+Type=Progress
+Order=40
+Title=Installing My App
+Title.zh-CN=正在安装 My App
+Title.ja-JP=My App をインストール中
+
+[Pages.Finish]
+Type=Finish
+Order=50
+Title=My App is ready
+Title.zh-CN=My App 安装完成
+Title.ja-JP=My App のインストールが完了しました
+
+[Files.Application]
+Source=${Payload}
+Target=.
+Include=**/*
+Required=MyApp.exe
+KeepEmptyDirectories=true
+
+[Shortcuts.Desktop]
+Location=Desktop
+Name=My App
+Target=MyApp.exe
+
+[Shortcuts.Start]
+Location=StartMenu
+Name=My App/My App
+Target=MyApp.exe
+
+[Shortcuts.Uninstall]
+Location=StartMenu
+Name=My App/Uninstall
+Target=Uninstall.exe
+
+[Upgrade]
+Legacy=None
+RegistryId=MyApp
+AllowDowngrade=false
+
+[Output]
+FileName=MyApp-${ProductVersion}-win-x64-setup.exe
+CompressionLevel=5
