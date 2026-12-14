@@ -1,7 +1,7 @@
+using Avalonia;
 using Avalonia.Controls.Presenters;
 using Avalonia.Media;
 using Avalonia.Media.TextFormatting;
-using Avalonia.Utilities;
 using Avalonia.Styling;
 
 namespace NanoInstaller.Studio;
@@ -9,54 +9,66 @@ namespace NanoInstaller.Studio;
 /// <summary>Colors the editable DSL while retaining native caret, selection and IME behavior.</summary>
 public sealed class DslTextPresenter : TextPresenter
 {
-    private static readonly IBrush section = Brush.Parse("#784ABC");
-    private static readonly IBrush key = Brush.Parse("#2452A9");
-    private static readonly IBrush value = Brush.Parse("#0B705A");
-    private static readonly IBrush comment = Brush.Parse("#77849F");
+    private TextRunCache? runCache;
+    private string? cachedText;
 
-    private static readonly IBrush darkSection = Brush.Parse("#C7A2FF");
-    private static readonly IBrush darkKey = Brush.Parse("#91BAFF");
-    private static readonly IBrush darkValue = Brush.Parse("#72DBBF");
-    private static readonly IBrush darkComment = Brush.Parse("#A2ADC1");
+    /// <summary>Keeps the syntax palette in sync with the editor theme.</summary>
+    public DslTextPresenter()
+    {
+        ActualThemeVariantChanged += (_, _) => InvalidateTextLayout();
+    }
+
+    /// <inheritdoc />
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        if (change.Property == SelectionStartProperty || change.Property == SelectionEndProperty)
+        {
+            // TextPresenter draws the selection background separately from the colored glyphs.
+            InvalidateVisual();
+            return;
+        }
+        base.OnPropertyChanged(change);
+    }
 
     /// <inheritdoc />
     protected override TextLayout CreateTextLayout()
     {
-        if (string.IsNullOrEmpty(Text) || !string.IsNullOrEmpty(PreeditText) || SelectionStart != SelectionEnd)
+        if (string.IsNullOrEmpty(Text) || !string.IsNullOrEmpty(PreeditText))
         {
             return base.CreateTextLayout();
         }
-        var dark = ActualThemeVariant == ThemeVariant.Dark;
         var typeface = new Typeface(FontFamily, FontStyle, FontWeight, FontStretch);
-        var styles = new List<ValueSpan<TextRunProperties>>();
-        var offset = 0;
-        foreach (var line in Text.Split('\n'))
-        {
-            var trimmed = line.TrimStart();
-            var split = line.IndexOf('=');
-            if (trimmed.StartsWith('['))
-            {
-                Add(0, line.Length, dark ? darkSection : section);
-            }
-            else if (trimmed.StartsWith(';') || trimmed.StartsWith('#'))
-            {
-                Add(0, line.Length, dark ? darkComment : comment);
-            }
-            else if (split > 0)
-            {
-                Add(0, split, dark ? darkKey : key);
-                Add(split + 1, line.Length - split - 1, dark ? darkValue : value);
-            }
-            offset += line.Length + 1;
-        }
-        return new(Text, typeface, FontSize, Foreground, lineHeight: LineHeight, textStyleOverrides: styles, textRunCache: null);
+        var source = new DslTextSource(Text, typeface, FontSize, Foreground, ActualThemeVariant == ThemeVariant.Dark);
+        var paragraph = new GenericTextParagraphProperties(source.Default, lineHeight: LineHeight, letterSpacing: LetterSpacing);
+        cachedText = Text;
+#pragma warning disable CS0618 // Avalonia 12.1.6 marks the TextRunCache API as preview in its reference assembly.
+        return new(source, paragraph, textRunCache: runCache ??= new());
+    }
 
-        void Add(int start, int count, IBrush color)
+    /// <inheritdoc />
+    protected override void InvalidateTextLayout()
+    {
+        if (cachedText is not null && Text is { Length: > 0 } text && text != cachedText)
         {
-            if (count > 0)
-            {
-                styles.Add(new(offset + start, count, new GenericTextRunProperties(typeface, FontSize, foregroundBrush: color)));
-            }
+            var common = text.AsSpan().CommonPrefixLength(cachedText);
+            var previousBreak = text.AsSpan(0, common).TrimEnd('\r').LastIndexOfAny('\r', '\n');
+            runCache?.InvalidateFrom(previousBreak + 1);
         }
+        else
+        {
+            runCache?.Invalidate();
+        }
+        cachedText = null;
+        base.InvalidateTextLayout();
+    }
+
+    /// <inheritdoc />
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    {
+        runCache?.Dispose();
+#pragma warning restore CS0618
+        runCache = null;
+        cachedText = null;
+        base.OnDetachedFromVisualTree(e);
     }
 }

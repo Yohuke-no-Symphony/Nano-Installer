@@ -167,7 +167,7 @@ internal static class ProjectOutline
         _ => []
     };
 
-    internal static IEnumerable<string> Fields(ScriptDocument script, string section)
+    internal static IEnumerable<string> Fields(ScriptDocument script, string section, bool includeExisting = true)
     {
         var group = Group(section);
         IEnumerable<string> allowed = ProjectCompiler.Fields(group);
@@ -209,7 +209,7 @@ internal static class ProjectOutline
                 _ => true
             });
         }
-        var keys = allowed.Concat(script.GetValues(section).Keys);
+        var keys = includeExisting ? allowed.Concat(script.GetValues(section).Keys) : allowed;
         if (group is "Window" or "Pages" or "Controls" or "Components" or "Tasks")
         {
             keys = keys.Concat(allowed.Where(key => key is "Title" or "StepTitle" or "Description" or "Text" or "Name")

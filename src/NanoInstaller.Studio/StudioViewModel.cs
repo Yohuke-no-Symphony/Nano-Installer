@@ -18,6 +18,7 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
     private CancellationTokenSource? active;
     private string? projectPath;
     private StudioNode? selected;
+    private StudioNode? fieldsOwner;
     private string pageId = "Welcome";
     private StudioPreferences preferences = StudioPreferences.Default;
     private string language = StudioPreferences.Default.EffectiveLanguage;
@@ -384,15 +385,42 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
         {
             return;
         }
-        Nodes = ProjectOutline.Nodes(script, Labels);
-        selected = Nodes.FirstOrDefault(node => node.Section.Equals(section, StringComparison.OrdinalIgnoreCase)) ?? Nodes.First();
-        OnPropertyChanged(nameof(Selected));
+        var outline = ProjectOutline.Nodes(script, Labels);
+        if (!Nodes.AsSpan().SequenceEqual(outline))
+        {
+            Nodes = outline;
+        }
+        var current = Nodes.FirstOrDefault(node => node.Section.Equals(section, StringComparison.OrdinalIgnoreCase)) ?? Nodes[0];
+        if (!ReferenceEquals(selected, current))
+        {
+            selected = current;
+            OnPropertyChanged(nameof(Selected));
+        }
         RefreshSelection();
     }
 
     partial void OnFieldsChanged(StudioField[] value)
     {
+        fieldsOwner = selected;
         FieldGroups = StudioFieldGroup.Create(Group, value, Labels, fieldExpansion);
+    }
+
+    private void RefreshFields(ScriptDocument script, string section, string group)
+    {
+        IEnumerable<string> keys = ProjectOutline.Multiple.Contains(section) ? [] : ProjectOutline.Fields(script, section);
+        if (ReferenceEquals(fieldsOwner, selected) && keys.SequenceEqual(Fields.Select(field => field.Key)) &&
+            Fields.All(field => field.Choices.SequenceEqual(ProjectOutline.EditorChoices(script, section, field.Key))))
+        {
+            foreach (var field in Fields)
+            {
+                field.UpdateValue(script.Get(section, field.Key));
+            }
+            return;
+        }
+        var labels = Labels;
+        Fields = keys.Select(key => new StudioField(group, key, script.Get(section, key), ProjectOutline.EditorChoices(script, section, key),
+            value => WriteField(section, key, value), () => GoTo(section, key),
+            folder => PickInputAsync(group, key, folder), Select, labels)).ToArray();
     }
 
     private void RefreshSelection()
@@ -417,11 +445,7 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
             pageId = ProjectOutline.Items(script, "Pages").Select(ProjectOutline.Id).FirstOrDefault() ?? "Welcome";
         }
         Designer.Refresh();
-        var labels = Labels;
-        Fields = ProjectOutline.Multiple.Contains(section) ? [] : ProjectOutline.Fields(script, section)
-            .Select(key => new StudioField(group, key, script.Get(section, key), ProjectOutline.EditorChoices(script, section, key),
-                value => WriteField(section, key, value), () => GoTo(section, key),
-                folder => PickInputAsync(group, key, folder), Select, labels)).ToArray();
+        RefreshFields(script, section, group);
         foreach (var name in new[] { nameof(Section), nameof(SectionTitle), nameof(Group), nameof(CanAdd), nameof(CanDelete), nameof(CanMove), nameof(IsCollection), nameof(Children) })
         {
             OnPropertyChanged(name);

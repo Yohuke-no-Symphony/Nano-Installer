@@ -2,20 +2,26 @@
              xmlns:s="using:NanoInstaller.Studio" x:Class="NanoInstaller.Studio.SourceEditor" x:DataType="s:StudioViewModel">
   <UserControl.Resources>
     <ControlTheme x:Key="Code" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+      <Setter Property="FocusAdorner" Value="{x:Null}"/>
       <Setter Property="Template">
         <ControlTemplate>
-          <Border Name="PART_BorderElement" Background="{DynamicResource StudioSurface}" CornerRadius="8" Padding="12">
+          <Border Name="SourceSurface" Background="{DynamicResource StudioSurface}" BorderThickness="0" CornerRadius="8" Padding="12">
             <Grid ColumnDefinitions="42,*" ColumnSpacing="10">
               <Border BorderBrush="{DynamicResource StudioBorder}" BorderThickness="0,0,1,0">
                 <s:SourceLineNumbers Name="LineNumbers" ClipToBounds="True" IsHitTestVisible="False"/>
               </Border>
               <ScrollViewer Grid.Column="1" Name="PART_ScrollViewer" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto">
-              <s:DslTextPresenter Name="PART_TextPresenter" Text="{TemplateBinding Text,Mode=TwoWay}"
-                CaretIndex="{TemplateBinding CaretIndex}" CaretBlinkInterval="{TemplateBinding CaretBlinkInterval}"
-                SelectionStart="{TemplateBinding SelectionStart}" SelectionEnd="{TemplateBinding SelectionEnd}"
-                SelectionBrush="{TemplateBinding SelectionBrush}" SelectionForegroundBrush="{TemplateBinding SelectionForegroundBrush}"
-                CaretBrush="{TemplateBinding CaretBrush}" LineHeight="{TemplateBinding LineHeight}"
-                HorizontalAlignment="Left" VerticalAlignment="Top"/>
+                <ScrollViewer.Styles>
+                  <Style Selector="ScrollViewer /template/ ScrollContentPresenter">
+                    <Setter Property="Cursor" Value="IBeam"/>
+                  </Style>
+                </ScrollViewer.Styles>
+                <s:DslTextPresenter Name="PART_TextPresenter" Text="{TemplateBinding Text,Mode=TwoWay}"
+                  CaretIndex="{TemplateBinding CaretIndex}" CaretBlinkInterval="{TemplateBinding CaretBlinkInterval}"
+                  SelectionStart="{TemplateBinding SelectionStart}" SelectionEnd="{TemplateBinding SelectionEnd}"
+                  SelectionBrush="{TemplateBinding SelectionBrush}"
+                  CaretBrush="{TemplateBinding CaretBrush}" LineHeight="{TemplateBinding LineHeight}"
+                  HorizontalAlignment="Left" VerticalAlignment="Top"/>
               </ScrollViewer>
             </Grid>
           </Border>
@@ -26,7 +32,7 @@
   <Grid RowDefinitions="*,Auto" RowSpacing="5">
     <TextBox Name="Input" Foreground="{DynamicResource StudioText}" Text="{Binding Source,Mode=TwoWay}" Theme="{StaticResource Code}" AcceptsReturn="True" AcceptsTab="True"
              FontFamily="Cascadia Mono, Menlo, Consolas" FontSize="13" LineHeight="21" IsReadOnly="{Binding Busy}"
-             VerticalContentAlignment="Top" HorizontalContentAlignment="Left" TextWrapping="NoWrap"/>
+             SelectionBrush="{DynamicResource StudioSoft}" VerticalContentAlignment="Top" HorizontalContentAlignment="Left" TextWrapping="NoWrap"/>
     <Popup Name="Completions" Placement="AnchorAndGravity" PlacementAnchor="BottomLeft" PlacementGravity="BottomRight"
            ShouldUseOverlayLayer="True" TakesFocusFromNativeControl="False">
       <Border Background="{DynamicResource StudioSurface}" BorderBrush="{DynamicResource StudioBorder}" BorderThickness="1" CornerRadius="7" Width="220" Padding="4">

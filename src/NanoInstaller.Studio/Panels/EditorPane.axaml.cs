@@ -29,6 +29,7 @@ internal sealed partial class EditorPane : UserControl, IDisposable
     {
         if (args.PropertyName is nameof(StudioViewModel.Mode) or nameof(StudioViewModel.Split))
         {
+            editor.CloseCompletion();
             Refresh();
         }
     }

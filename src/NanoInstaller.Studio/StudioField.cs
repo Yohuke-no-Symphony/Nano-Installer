@@ -58,11 +58,20 @@ internal sealed class StudioField : ObservableObject
         get => value;
         set
         {
-            if (value is not null && SetProperty(ref this.value, value))
+            if (value is not null && UpdateValue(value))
             {
-                OnPropertyChanged(nameof(CanFollow));
                 commit(value);
             }
         }
+    }
+
+    internal bool UpdateValue(string updated)
+    {
+        if (!SetProperty(ref value, updated, nameof(Value)))
+        {
+            return false;
+        }
+        OnPropertyChanged(nameof(CanFollow));
+        return true;
     }
 }

@@ -6,7 +6,6 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.Threading;
-using NanoInstaller.Compiler;
 
 namespace NanoInstaller.Studio;
 
@@ -19,8 +18,7 @@ public sealed partial class SourceEditor : UserControl
     private readonly ListBox suggestions;
     private TextPresenter? presenter;
     private SourceLineNumbers? lineNumbers;
-    private int replaceStart;
-    private int replaceEnd;
+    private SourceCompletionResult? completion;
 
     /// <summary>Connects statement completion to the native Avalonia input control.</summary>
     public SourceEditor()
@@ -32,7 +30,12 @@ public sealed partial class SourceEditor : UserControl
         suggestions = this.FindControl<ListBox>("Suggestions")!;
         input.TemplateApplied += (_, e) =>
         {
+            if (presenter is not null)
+            {
+                presenter.PropertyChanged -= OnPresenterChanged;
+            }
             presenter = e.NameScope.Find<TextPresenter>("PART_TextPresenter")!;
+            presenter.PropertyChanged += OnPresenterChanged;
             lineNumbers = e.NameScope.Find<SourceLineNumbers>("LineNumbers")!;
             lineNumbers.Attach(presenter, e.NameScope.Find<ScrollViewer>("PART_ScrollViewer")!);
             UpdatePosition();
@@ -41,14 +44,35 @@ public sealed partial class SourceEditor : UserControl
         {
             if (e.Property == TextBox.CaretIndexProperty || e.Property == TextBox.TextProperty)
             {
+                CloseCompletion();
                 UpdatePosition();
+            }
+            else if (e.Property == TextBox.SelectionStartProperty || e.Property == TextBox.SelectionEndProperty ||
+                     e.Property == TextBox.IsReadOnlyProperty)
+            {
+                CloseCompletion();
             }
         };
         input.AddHandler(KeyDownEvent, OnPreviewKey, RoutingStrategies.Tunnel);
-        input.AddHandler(TextInputEvent, (_, _) =>
-            Dispatcher.UIThread.Post(() => Complete(false), DispatcherPriority.Background), RoutingStrategies.Tunnel);
+        input.AddHandler(TextInputEvent, (_, _) => Complete(false), RoutingStrategies.Bubble, handledEventsToo: true);
+        input.AddHandler(KeyDownEvent, (_, e) =>
+        {
+            if (e.Key == Key.Back)
+            {
+                Complete(false);
+            }
+        }, RoutingStrategies.Bubble, handledEventsToo: true);
         suggestions.DoubleTapped += (_, _) => Commit();
-        input.LostFocus += (_, _) => popup.IsOpen = false;
+        input.LostFocus += (_, _) => CloseCompletion();
+        DetachedFromVisualTree += (_, _) => CloseCompletion();
+    }
+
+    private void OnPresenterChanged(object? sender, AvaloniaPropertyChangedEventArgs e)
+    {
+        if (e.Property == TextPresenter.PreeditTextProperty)
+        {
+            CloseCompletion();
+        }
     }
 
     private void UpdatePosition()
@@ -67,6 +91,7 @@ public sealed partial class SourceEditor : UserControl
 
     internal void GoTo(int line, int column)
     {
+        CloseCompletion();
         Dispatcher.UIThread.Post(() =>
         {
             var source = input.Text ?? "";
@@ -91,13 +116,13 @@ public sealed partial class SourceEditor : UserControl
 
     private void OnPreviewKey(object? sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Space && e.KeyModifiers.HasFlag(KeyModifiers.Control))
+        if (e.Key == Key.Space && e.KeyModifiers == KeyModifiers.Control)
         {
             Complete(true);
             e.Handled = true;
             return;
         }
-        if (!popup.IsOpen)
+        if (!popup.IsOpen || e.KeyModifiers != KeyModifiers.None)
         {
             return;
         }
@@ -110,80 +135,73 @@ public sealed partial class SourceEditor : UserControl
                 break;
             case Key.Tab:
             case Key.Enter:
-                Commit();
-                break;
+                e.Handled = Commit();
+                return;
             case Key.Escape:
-                popup.IsOpen = false;
+                CloseCompletion();
                 break;
             default:
-                popup.IsOpen = false;
                 return;
         }
         e.Handled = true;
     }
 
+    internal void CloseCompletion()
+    {
+        if (completion is null)
+        {
+            return;
+        }
+        completion = null;
+        popup.IsOpen = false;
+        suggestions.ItemsSource = null;
+    }
+
+    private bool CanComplete => input.IsFocused && !input.IsReadOnly && input.SelectionStart == input.SelectionEnd &&
+        string.IsNullOrEmpty(presenter?.PreeditText) && DataContext is not StudioViewModel { ShowSource: false };
+
     private void Complete(bool explicitRequest)
     {
-        if (presenter is null || input.IsReadOnly || !input.IsFocused)
+        if (presenter is null || !CanComplete)
         {
+            CloseCompletion();
             return;
         }
-        var text = input.Text ?? "";
-        var end = Math.Clamp(input.CaretIndex, 0, text.Length);
-        var prefix = text[..end];
-        var start = prefix.LastIndexOf('\n') + 1;
-        var typed = prefix[start..].TrimStart();
-        var header = typed.StartsWith('[');
-        if (!explicitRequest && typed.Length < (header ? 1 : 2))
+        var source = input.Text ?? "";
+        var model = DataContext as StudioViewModel;
+        var script = model?.Source == source ? model.Script : null;
+        var result = SourceCompletionProvider.Complete(source, input.CaretIndex, script, explicitRequest);
+        if (result is null)
         {
-            popup.IsOpen = false;
+            CloseCompletion();
             return;
         }
-        var previous = prefix[..start].Split('\n').LastOrDefault(line => line.TrimStart().StartsWith('['));
-        var lastSection = previous?.TrimStart(' ', '\t', '[').Split(']')[0].Trim();
-        var script = (DataContext as StudioViewModel)?.Script;
-        var assignment = typed.IndexOf('=');
-        IEnumerable<string> options;
-        if (assignment >= 0)
-        {
-            var key = typed[..assignment].Trim();
-            typed = typed[(assignment + 1)..].TrimStart();
-            options = lastSection is null || script is null ? [] :
-                ProjectOutline.EditorChoices(script, lastSection, key).Where(option => option.Length != 0);
-        }
-        else if (header || lastSection is null)
-        {
-            options = ProjectOutline.Groups.Select(group => ProjectOutline.Multiple.Contains(group) ? $"[{group}.Item]" : $"[{group}]");
-        }
-        else
-        {
-            options = (script == null ? ProjectCompiler.Fields(ProjectOutline.Group(lastSection)) :
-                ProjectOutline.Fields(script, lastSection)).Select(key => key + "=");
-        }
-        var matches = options.Where(option => option.StartsWith(typed, StringComparison.OrdinalIgnoreCase)).ToArray();
-        if (matches.Length == 0)
-        {
-            popup.IsOpen = false;
-            return;
-        }
-        replaceStart = end - typed.Length;
-        replaceEnd = end;
-        suggestions.ItemsSource = matches;
+        completion = result;
+        suggestions.ItemsSource = result.Items;
         suggestions.SelectedIndex = 0;
         popup.PlacementTarget = presenter;
-        popup.PlacementRect = presenter.CursorRectangle;
+        var caret = presenter.CursorRectangle;
+        popup.PlacementRect = caret.WithWidth(Math.Max(1, caret.Width));
         popup.IsOpen = true;
     }
 
-    private void Commit()
+    private bool Commit()
     {
-        if (suggestions.SelectedItem is string value)
+        if (completion is not { } result || suggestions.SelectedItem is not string value || !CanComplete ||
+            result.Caret != input.CaretIndex || result.Source != (input.Text ?? ""))
         {
-            input.SelectionStart = replaceStart;
-            input.SelectionEnd = replaceEnd;
-            input.SelectedText = value;
-            input.CaretIndex = replaceStart + value.Length;
+            CloseCompletion();
+            return false;
         }
-        popup.IsOpen = false;
+        CloseCompletion();
+        input.SelectionStart = result.Start;
+        input.SelectionEnd = result.End;
+        input.SelectedText = value;
+        input.CaretIndex = result.Start + value.Length + result.ValueOffset.GetValueOrDefault();
+        if (result.ValueOffset.HasValue)
+        {
+            Complete(false);
+        }
+        return true;
     }
 }
