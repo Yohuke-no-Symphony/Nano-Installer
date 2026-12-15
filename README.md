@@ -56,17 +56,29 @@ nano-installer verify ./releases/MyApp-1.0.0-win-x64-setup.exe
 
 ## Build the suite
 
-Use .NET SDK 10.0.403 or a newer patch in the same feature band, PowerShell 7.2+, CMake 3.20+ and a native compiler. Use Visual Studio with Desktop development with C++ and Windows SDK on Windows x64. macOS requires Xcode Command Line Tools. Prepare NuGet packages and runtime packs once. A local package feed can be passed via `-NuGetSource`. The [LZMA SDK subset](native/README.md) is in this repository.
+Install Git, .NET SDK 10.0.403 or a newer patch in the same feature band, PowerShell 7.2+, CMake 3.20+ and a native compiler. Windows x64 requires Visual Studio with Desktop development with C++ and the Windows SDK. macOS requires Xcode Command Line Tools. The [LZMA SDK subset](native/README.md) is in this repository.
+
+For local development, build the solution and launch Studio with the default project.
 
 ```powershell
 dotnet restore NanoInstaller.sln --locked-mode
 dotnet build NanoInstaller.sln -c Release --no-restore -m:1
-dotnet run --project src/NanoInstaller.Studio -- templates/Default.nsiw
-pwsh -File ./publish.ps1 -TemplatesOnly -Output ./artifacts/transfer
-pwsh -File ./release.ps1 -Tag rel/beta/1.2.3.4 -Force
+dotnet run --project src/NanoInstaller.Studio -c Release --no-build -- templates/Default.nsiw
 ```
 
-Build the templates on Windows x64. Publishing the Windows suite requires NSIS 3.11+ with optional `-NsisPath`. For a macOS DMG, pass `-Templates ./artifacts/transfer/win-x64` from the same Windows release. Use `publish.ps1` for development or the compatible `scripts/publish.ps1` entry. Releases derive their version from a `rel/stable/x.y.z.n` or `rel/beta/x.y.z.n` tag on HEAD. Use `-Force` for an untagged test release. Each run produces a separate directory and a SHA-256 inventory in `package-manifest.json`. See the [release guide](docs/release.md). Public macOS distribution also requires Developer ID signing and notarization.
+For packaging, run `install-dependency.ps1` once per build machine and configuration (default `Release`). It checks the installed tools and restores and audits the packages for the host, including Native AOT on Windows. Run it again after changing the SDK, project files or package settings, or clearing the dependency cache. Pass `-NuGetSource` to this script for a local feed. Both `publish.ps1` and `release.ps1` use `dotnet publish --no-restore`.
+
+```powershell
+pwsh -File ./install-dependency.ps1
+
+# Windows development templates
+pwsh -File ./publish.ps1 -TemplatesOnly -Output ./artifacts/transfer
+
+# Windows release with a matching tag on HEAD
+pwsh -File ./release.ps1 -Tag rel/beta/1.2.3.4
+```
+
+Only the Windows suite installer requires NSIS 3.11+. Pass `-NsisPath` for a custom location. For a macOS DMG, prepare dependencies on the Mac and pass `-Templates` with the matching Windows release templates. Use `publish.ps1` for development or the compatible `scripts/publish.ps1` entry. Releases derive their version from a `rel/stable/x.y.z.n` or `rel/beta/x.y.z.n` tag on HEAD. Use `-Tag` with `-Force` for an untagged test release. Each run produces a separate directory and a SHA-256 inventory in `package-manifest.json`. See the [release guide](docs/release.md). Public macOS distribution also requires Developer ID signing and notarization.
 
 ## Package layout
 

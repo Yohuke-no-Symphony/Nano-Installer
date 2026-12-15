@@ -3,6 +3,7 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 . "$PSScriptRoot/NanoInstaller.Version.ps1"
 . "$PSScriptRoot/NanoInstaller.Components.ps1"
+. "$PSScriptRoot/NanoInstaller.Dependencies.ps1"
 . "$PSScriptRoot/NanoInstaller.Packages.ps1"
 
 function Get-NanoHostRid
@@ -13,14 +14,20 @@ function Get-NanoHostRid
 function Invoke-NanoCommand
 {
     param([string] $File, [string[]] $Arguments, [string] $Directory)
+    $disableUpdates = $env:DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE
     Push-Location -LiteralPath $Directory
     try
     {
+        if ($File -eq 'dotnet') { $env:DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE = 'true' }
         $output = & $File @Arguments
         if ($LASTEXITCODE -ne 0) { throw "$File failed (exit $LASTEXITCODE). $($output -join [Environment]::NewLine)" }
         return ($output -join [Environment]::NewLine).Trim()
     }
-    finally { Pop-Location }
+    finally
+    {
+        if ($File -eq 'dotnet') { $env:DOTNET_CLI_WORKLOAD_UPDATE_NOTIFY_DISABLE = $disableUpdates }
+        Pop-Location
+    }
 }
 
 function Invoke-NanoPublish
@@ -47,12 +54,8 @@ function Invoke-NanoPublish
         [switch] $CreateInstaller
     )
     $root = (Resolve-Path -LiteralPath $RepositoryRoot).ProviderPath
-    $rid = Get-NanoHostRid
-    if ($rid -eq 'win-arm64') { $rid = 'win-x64' }
-    if ($rid -notin 'osx-arm64','osx-x64','win-x64' -or ($RuntimeIdentifier -and $rid -ne $RuntimeIdentifier))
-    {
-        throw "Unsupported host or cross-platform target: $rid -> $RuntimeIdentifier."
-    }
+    if ($NuGetSource) { throw 'Use -NuGetSource with ./install-dependency.ps1 before publishing.' }
+    $rid = Get-NanoRuntimeIdentifier $RuntimeIdentifier
     $windows = $rid -eq 'win-x64'
     if ($Release -and ($Preview -or $TemplatesOnly)) { throw 'Use publish.ps1 for development modes.' }
     if ($Release) { $CreateInstaller = $windows; $CreateDmg = !$windows }
@@ -78,7 +81,7 @@ function Invoke-NanoPublish
     $compiler = if ($CreateInstaller) { Get-NanoNsisCompiler $root $NsisPath }
     $context = @{
         Root = $root; Rid = $rid; Configuration = $Configuration; Identity = $identity
-        SkipBuild = $SkipBuild; Jobs = $Jobs; NuGetSource = $NuGetSource
+        SkipBuild = $SkipBuild; Jobs = $Jobs
     }
     $parent = Split-Path $destination
     $stage = [IO.Directory]::CreateDirectory((Join-Path $parent ".nano-$id"))
@@ -86,9 +89,7 @@ function Invoke-NanoPublish
     {
         $output = $stage.CreateSubdirectory('output').FullName
         $build = $stage.CreateSubdirectory('build').FullName
-        $components = @('Cli')
-        if ($windows -and !$Templates) { $components += 'Bootstrap','Uninstall','Setup' }
-        if (!$TemplatesOnly) { $components += 'Studio' }
+        $components = @(Get-NanoComponent $rid -UseTemplates:([bool]$Templates) -TemplatesOnly:$TemplatesOnly)
         Invoke-NanoBuild $context $components $build
         if ($windows -and !$Templates) { $Templates = New-NanoTemplate $build $identity.ProductVersion }
         $cliName = if ($windows) { 'nano-installer.exe' } else { 'nano-installer' }
@@ -144,4 +145,4 @@ function Invoke-NanoPublish
     }
 }
 
-Export-ModuleMember -Function Invoke-NanoPublish
+Export-ModuleMember -Function Invoke-NanoPublish,Invoke-NanoDependencyInstall

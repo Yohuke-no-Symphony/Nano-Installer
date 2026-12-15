@@ -86,12 +86,15 @@ function Get-NanoInventory([string] $Root)
     }
 }
 
-function Get-NanoSourceDigest([string] $Root)
+function Get-NanoSourceDigest([string] $Root, [switch] $DependenciesOnly)
 {
     $digest = [Security.Cryptography.IncrementalHash]::CreateHash([Security.Cryptography.HashAlgorithmName]::SHA256)
     try
     {
-        foreach ($part in 'src','native','assets','templates','global.json','Directory.Build.props','Directory.Build.targets','Directory.Packages.props')
+        $parts = @('src','global.json','Directory.Build.props','Directory.Build.targets','Directory.Packages.props')
+        if ($DependenciesOnly) { $parts += 'NuGet.Config','scripts/publish/NanoInstaller.Dependencies.ps1' }
+        else { $parts += 'native','assets','templates' }
+        foreach ($part in $parts)
         {
             $inputRoot = Join-Path $Root $part
             if (!(Test-Path -LiteralPath $inputRoot)) { continue }
@@ -99,6 +102,8 @@ function Get-NanoSourceDigest([string] $Root)
             {
                 $relative = [IO.Path]::GetRelativePath($Root, $file.FullName).Replace('\','/')
                 if ($relative -match '/(obj|bin)/') { continue }
+                if ($DependenciesOnly -and $relative.StartsWith('src/') -and
+                    $file.Extension -notin '.csproj','.props','.targets' -and $file.Name -notin 'NuGet.Config','packages.lock.json') { continue }
                 $hash = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
                 $digest.AppendData([Text.Encoding]::UTF8.GetBytes("$relative|$hash"))
             }
@@ -112,11 +117,14 @@ function Invoke-NanoBuild([hashtable] $Context, [string[]] $Components, [string]
 {
     $root = $Context.Root
     $identity = $Context.Identity
+    $restore = Join-Path (Get-NanoDependencyDirectory $Context) 'restore.json'
+    if (!$Context.SkipBuild) { Assert-NanoDependencyState $Context $Components $restore }
     $cache = "$root/artifacts/publish-cache/$($Context.Rid)/$($Context.Configuration)"
     $signature = [ordered]@{
         ProductVersion = $identity.ProductVersion; FileVersion = $identity.FileVersion
         ReleaseTag = $identity.ReleaseTag; GitSha = $identity.GitSha; GitDirty = $identity.GitDirty
         Configuration = $Context.Configuration; Rid = $Context.Rid; SourceDigest = Get-NanoSourceDigest $root
+        RestoreDigest = if ([IO.File]::Exists($restore)) { (Get-FileHash -LiteralPath $restore -Algorithm SHA256).Hash }
     } | ConvertTo-Json -Compress
     foreach ($component in $Components)
     {
@@ -126,7 +134,7 @@ function Invoke-NanoBuild([hashtable] $Context, [string[]] $Components, [string]
         {
             if (!(Test-Path -LiteralPath "$cached/cache.json")) { throw "Missing $component cache. Run without -SkipBuild." }
             $stamp = Get-Content -LiteralPath "$cached/cache.json" -Raw | ConvertFrom-Json
-            if ($stamp.Identity -cne $signature) { throw "Mismatched $component build identity." }
+            if ($stamp.Identity -cne $signature) { throw "Mismatched $component build identity. Run without -SkipBuild." }
             $inventory = @(Get-NanoInventory "$cached/files")
             if ((ConvertTo-Json -InputObject $inventory -Compress) -cne (ConvertTo-Json -InputObject $stamp.Files -Compress))
             {
@@ -135,19 +143,22 @@ function Invoke-NanoBuild([hashtable] $Context, [string[]] $Components, [string]
             Copy-Item -LiteralPath "$cached/files" -Destination $target -Recurse
             continue
         }
-        $arguments = @('publish', "$root/src/NanoInstaller.$component", '-c', $Context.Configuration,
-            '-r', $Context.Rid, '--self-contained','true', '-o', $target, "-m:$($Context.Jobs)",
-            '-nr:false', '-p:UseSharedCompilation=false', '-p:NuGetLockFilePath=obj/publish.lock.json',
-            '-p:UsedAvaloniaProducts=', '-p:DebugType=None', '-p:DebugSymbols=false',
+        Write-Information "Publishing $component ($($Context.Rid), $($Context.Configuration), --no-restore)..." -InformationAction Continue
+        $arguments = @('publish', "$root/src/NanoInstaller.$component", '--no-restore', '-o', $target,
+            '-p:DebugType=None', '-p:DebugSymbols=false',
             "-p:Version=$($identity.ProductVersion)", "-p:InformationalVersion=$($identity.ProductVersion)",
             "-p:FileVersion=$($identity.FileVersion)", "-p:AssemblyVersion=$($identity.AssemblyVersion)",
             '-p:IncludeSourceRevisionInInformationalVersion=false')
-        if ($Context.NuGetSource) { $arguments += '--source',$Context.NuGetSource,'-p:NuGetAudit=false' }
-        if ($component -in 'Bootstrap','Uninstall','Setup')
+        $arguments += Get-NanoBuildArgument $Context $component
+        try { $null = Invoke-NanoCommand dotnet $arguments $root }
+        catch
         {
-            $arguments += '-p:PublishAot=true','-p:IlcTreatWarningsAsErrors=true'
+            if ($_.Exception.Message -match 'NETSDK(1004|1047|1064|1112)\b')
+            {
+                throw "Run ./install-dependency.ps1 -Configuration $($Context.Configuration). $($_.Exception.Message)"
+            }
+            throw
         }
-        $null = Invoke-NanoCommand dotnet $arguments $root
         $inventory = @(Get-NanoInventory $target)
         if (!$inventory.Count) { throw "Missing published files for $component." }
         $part = [IO.Directory]::CreateDirectory("$cache/.stage-$([guid]::NewGuid().ToString('N'))")

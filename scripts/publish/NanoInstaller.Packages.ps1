@@ -1,6 +1,6 @@
 #Requires -Version 7.2
 
-function Get-NanoNsisCompiler([string] $Root, [string] $NsisPath)
+function Get-NanoNsisCompiler([string] $Root, [string] $NsisPath, [switch] $Optional)
 {
     $candidates = if ($NsisPath) { $NsisPath } else {
         $command = Get-Command makensis.exe -CommandType Application -ErrorAction SilentlyContinue
@@ -19,7 +19,12 @@ function Get-NanoNsisCompiler([string] $Root, [string] $NsisPath)
         {
             return [pscustomobject]@{ Path = $compiler; Version = $Matches[1] }
         }
-        throw "Expected NSIS 3.11 or newer. Found '$result'."
+        if ($NsisPath) { throw "Expected NSIS 3.11 or newer. Found '$result'." }
+    }
+    if ($Optional)
+    {
+        Write-Warning 'Install NSIS 3.11+ or specify -NsisPath to create Windows installers. Portable builds and templates can proceed.'
+        return
     }
     throw 'Install NSIS 3.11 or newer on the Windows build host or specify -NsisPath.'
 }
@@ -45,9 +50,10 @@ function New-NanoInstaller
     $compiled = Join-Path $Stage $name
     $include = Join-Path $Stage 'payload.nsh'
     $config = Join-Path $Stage 'configuration.nsh'
-    $source = "$root/scripts/publish/NanoInstaller.nsi"
-    $helper = "$root/scripts/publish/NanoInstaller.Install.ps1"
-    $icon = "$root/assets/NanoInstaller.ico"
+    $scripts = Join-Path $root 'scripts' 'publish'
+    $source = Join-Path $scripts 'NanoInstaller.nsi'
+    $helper = Join-Path $scripts 'NanoInstaller.Install.ps1'
+    $icon = Join-Path $root 'assets' 'NanoInstaller.ico'
     foreach ($path in $source,$helper,$icon) { Assert-NanoFile $path }
     $entries = @(Get-NanoInventory $Studio)
     $lines = [Collections.Generic.List[string]]::new()
@@ -65,7 +71,7 @@ function New-NanoInstaller
             $lines.Add('SetOutPath "$PLUGINSDIR\payload' + $relative + '"')
             $previous = $directory
         }
-        $inputPath = ConvertTo-NanoLiteral (Join-Path $Studio $entry.Path) -CompileTime
+        $inputPath = ConvertTo-NanoLiteral ([IO.Path]::GetFullPath($entry.Path, $Studio)) -CompileTime
         $lines.Add('File "' + $inputPath + '"')
     }
     [IO.File]::WriteAllLines($include, $lines, [Text.UTF8Encoding]::new($false))

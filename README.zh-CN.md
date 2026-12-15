@@ -56,17 +56,29 @@ nano-installer verify ./releases/MyApp-1.0.0-win-x64-setup.exe
 
 ## 从源码构建套件
 
-准备 .NET SDK 10.0.403 或同一功能带的更高补丁版本、PowerShell 7.2+、CMake 3.20+ 和本机编译器。Windows x64 需要 Visual Studio 的 C++ 桌面开发工作负载及 Windows SDK，macOS 需要 Xcode Command Line Tools。首次构建需准备 NuGet 包及运行时包，离线源用 `-NuGetSource` 指定。工程已包含 [LZMA SDK 子集](native/README.md)。
+准备 Git、.NET SDK 10.0.403 或同一功能带的更高补丁版本、PowerShell 7.2+、CMake 3.20+ 和本机编译器。Windows x64 需要 Visual Studio 的 C++ 桌面开发工作负载及 Windows SDK，macOS 需要 Xcode Command Line Tools。工程已包含 [LZMA SDK 子集](native/README.md)。
+
+本地开发时，可构建解决方案并用 Studio 打开默认项目。
 
 ```powershell
 dotnet restore NanoInstaller.sln --locked-mode
 dotnet build NanoInstaller.sln -c Release --no-restore -m:1
-dotnet run --project src/NanoInstaller.Studio -- templates/Default.nsiw
-pwsh -File ./publish.ps1 -TemplatesOnly -Output ./artifacts/transfer
-pwsh -File ./release.ps1 -Tag rel/beta/1.2.3.4 -Force
+dotnet run --project src/NanoInstaller.Studio -c Release --no-build -- templates/Default.nsiw
 ```
 
-先在 Windows x64 生成模板。在 Windows 上发布 Nano 工具套件使用 NSIS 3.11+，可指定 `-NsisPath`。macOS 使用 DMG，发布时传入同版本的 `-Templates ./artifacts/transfer/win-x64`。单纯调试可直接用 Rider。开发发布入口是 `publish.ps1`，旧版 `scripts/publish.ps1` 保留兼容。正式发布从当前提交的 `rel/stable/x.y.z.n` 或 `rel/beta/x.y.z.n` 标签推导版本，`-Force` 用于无标签试发。每次输出到独立目录并生成含 SHA-256 的 `package-manifest.json`。详见[发布说明](docs/release.md)。Mac 正式分发还需 Developer ID 和公证。
+打包前，每台构建机按配置分别运行一次 `install-dependency.ps1`，默认配置为 `Release`。脚本检查已安装的工具，还原并审计本机发布所需的包，Windows 上还会准备 Native AOT 依赖。更换 SDK、修改项目文件或包配置、清理依赖缓存后需重新运行。使用本地包源时，将 `-NuGetSource` 传给这个脚本。`publish.ps1` 和 `release.ps1` 均使用 `dotnet publish --no-restore`。
+
+```powershell
+pwsh -File ./install-dependency.ps1
+
+# Windows 生成开发模板
+pwsh -File ./publish.ps1 -TemplatesOnly -Output ./artifacts/transfer
+
+# Windows 正式发布，当前提交需有对应标签
+pwsh -File ./release.ps1 -Tag rel/beta/1.2.3.4
+```
+
+仅制作 Windows 套件安装器时需要 NSIS 3.11+，可指定 `-NsisPath`。生成 macOS DMG 前，在 Mac 上准备依赖，并在发布时用 `-Templates` 指定同版本的 Windows 正式模板。开发发布入口是 `publish.ps1`，旧版 `scripts/publish.ps1` 保留兼容。正式发布从当前提交的 `rel/stable/x.y.z.n` 或 `rel/beta/x.y.z.n` 标签推导版本，无标签试发时同时传入 `-Tag` 和 `-Force`。每次输出到独立目录并生成含 SHA-256 的 `package-manifest.json`。详见[发布说明](docs/release.md)。Mac 正式分发还需 Developer ID 和公证。
 
 ## 结构与运行方式
 

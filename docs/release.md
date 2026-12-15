@@ -6,13 +6,35 @@
 
 | 入口 | 默认产物 | 版本来源 |
 |---|---|---|
+| `install-dependency.ps1` | 检查本机工具，还原并审计发布依赖 | 按本机目标和配置准备，无需发布标签 |
 | `release.ps1` | Windows 便携目录与 NSIS 安装包，或 macOS 应用与 DMG | 当前提交上的发布标签 |
 | `publish.ps1` | 便携目录或应用，可选 `-CreateInstaller` 或 `-CreateDmg` | 默认 `Directory.Build.props` 的 `NanoBaseVersion` 加 `-dev`，指定标签后执行正式校验 |
-| `scripts/publish.ps1` | 保留旧参数，按宿主选择安装包或 DMG | 同开发发布 |
-
-使用 PowerShell 7.2 及以上版本、与 `global.json` 兼容的 .NET SDK、CMake 和项目要求的原生工具链。Windows 构建机须能发布 x64 Native AOT。生成套件安装器额外需要 NSIS 3.11 或以上版本，可通过 `-NsisPath` 指向 `makensis.exe`。Windows ARM64 宿主仍以 x64 为目标，须具备对应的 x64 工具链。macOS 使用本机架构、`codesign` 与 `hdiutil`。
+| `scripts/publish.ps1` | 兼容开发发布入口，按宿主选择安装包或 DMG | 同开发发布 |
 
 正式发布默认写入 `artifacts/releases/<RID>/<UTC 时间>-<8 位 ID>/`，开发发布使用 `artifacts/publish/` 下的同类目录。`-OutputDirectory` 和别名 `-Output` 接受相对当前工作目录或绝对的**全新目录**。脚本先在同一父目录内暂存，校验通过后整体移入目标位置。发生错误时清理本次暂存目录，保留已有包和可复用的编译缓存。
+
+## 准备发布依赖
+
+每台构建机首次打包前，在仓库根目录为所用的 `-Configuration` 运行一次准备脚本。默认配置为 `Release`。更换实际使用的 .NET SDK、修改项目文件或包配置、清理依赖缓存后，请重新运行。仅更换发布标签无需重复准备。
+
+```powershell
+pwsh -NoProfile -File ./install-dependency.ps1
+
+# 如需 Debug 包，单独准备 Debug 依赖
+pwsh -NoProfile -File ./install-dependency.ps1 -Configuration Debug
+
+# Windows 可指定本地包源和 NSIS 路径
+pwsh -NoProfile -File ./install-dependency.ps1 -NuGetSource 'D:\NuGetFeed' -NsisPath 'C:\Program Files (x86)\NSIS\makensis.exe'
+```
+
+使用 PowerShell 7.2 及以上版本。脚本检查 Git、与 `global.json` 兼容的 .NET SDK、CMake 3.20+ 和本机编译器。请自行安装缺失的系统工具。
+
+- Windows 构建机须能发布 x64 Native AOT，需要 Visual Studio 的 C++ 桌面开发工作负载及 Windows SDK。Windows ARM64 宿主仍以 x64 为目标。准备时找不到 NSIS 会给出提示，只有生成套件安装器时才要求 NSIS 3.11+。使用自定义路径时，可在准备和打包命令中分别传入 `-NsisPath`。
+- macOS 使用本机架构、Xcode Command Line Tools、`codesign` 与 `hdiutil`。从 Windows 接收模板后，仍需在 Mac 上准备本机发布依赖。
+
+准备脚本执行 `dotnet restore`，还原并审计目标运行时的 CLI 和 Studio 依赖。Windows 还会准备 Bootstrap、Uninstall 和 Setup 所需的 Native AOT 包。使用自定义包源时，将 `-NuGetSource` 传给 `install-dependency.ps1`。开发和正式发布均使用 `dotnet publish --no-restore`，若提示缺少依赖，请按相同配置重新准备。
+
+准备脚本和根目录的两个发布脚本都支持 `-RuntimeIdentifier` 和 `-Jobs`。目标只能选择当前宿主对应的 RID。`-Jobs` 控制 MSBuild 并行度，默认 2，范围 1 至 128。
 
 ## 正式发布
 
@@ -48,7 +70,7 @@ Windows 套件将文件放在 `NanoInstaller/i18n/`，macOS 放在 `Nano Install
 
 ### 复用编译缓存
 
-`-SkipBuild` 复用 `artifacts/publish-cache/<RID>/<Configuration>/` 中相同版本、Git 快照、源码摘要及配置的自包含输出。脚本逐文件核对缓存，缺失、版本不符或摘要变化时会拒绝。复用后仍会验证模板、组装平台产物并写入新目录。`-Jobs` 控制 MSBuild 并行度，默认 2，范围 1 至 128。`-Configuration` 默认 `Release`。`-RuntimeIdentifier` 只能选择当前宿主对应的目标。`-NuGetSource` 可以提供本地包源。
+`-SkipBuild` 复用 `artifacts/publish-cache/<RID>/<Configuration>/` 中相同版本、Git 快照、源码摘要、依赖准备记录及配置的自包含输出。脚本逐文件核对缓存，缺失、版本不符或摘要变化时会拒绝。复用后仍会验证模板、组装平台产物并写入新目录。若仅封装步骤失败，且修复后缓存仍匹配，可在原命令中添加 `-SkipBuild` 重试。
 
 ## 开发与模板传递
 

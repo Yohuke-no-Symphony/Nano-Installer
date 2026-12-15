@@ -24,6 +24,7 @@ Describe 'Nano Installer local release orchestration' {
             $script:allTags = ''
             $script:history = 'false'
             $script:count = '123'
+            $script:sdk = '10.0.404'
             $script:version = '2.5.0-beta.4'
             $script:ready = $true
             $script:protocol = 2
@@ -43,6 +44,16 @@ Describe 'Nano Installer local release orchestration' {
                     'git tag --list' { return $script:allTags }
                     'git status --porcelain*' { return '' }
                     'makensis.exe /VERSION' { return 'v3.11' }
+                    'git --version' { return 'git version 2.45.0' }
+                    'cmake -S *' { return 'Configured' }
+                    'dotnet --version' { return $script:sdk }
+                    'dotnet restore *' {
+                        $artifacts = ($Arguments | Where-Object { $_ -like '-p:ArtifactsPath=*' }).Substring('-p:ArtifactsPath='.Length)
+                        $project = Split-Path $Arguments[1] -Leaf
+                        $obj = [IO.Directory]::CreateDirectory("$artifacts/obj/$project")
+                        Set-Content -LiteralPath "$($obj.FullName)/project.assets.json" '{}'
+                        return 'Restored'
+                    }
                     'dotnet publish *' {
                         $target = $Arguments[[array]::IndexOf($Arguments,'-o') + 1]
                         $component = Split-Path $Arguments[1] -Leaf
@@ -121,9 +132,84 @@ Describe 'Nano Installer local release orchestration' {
         }
     }
 
+    It 'prepares a separate restore graph for Windows AOT and never restores on publish' {
+        InModuleScope NanoInstaller.Release -Parameters @{ Root = $root } {
+            param($Root)
+            Invoke-NanoDependencyInstall -RepositoryRoot $Root -NsisPath "$Root/assets/makensis.exe" -NuGetSource local
+            $restores = @($script:calls | Where-Object { $_ -like 'dotnet restore *' })
+            $restores | Should -HaveCount 5
+            $restores | Where-Object { $_ -like '*--source local*' } | Should -HaveCount 5
+            $restores | Where-Object { $_ -like '*-p:PublishAot=true*' } | Should -HaveCount 3
+            $restores | Where-Object { $_ -like '*NuGetAudit=false*' } | Should -BeNullOrEmpty
+            $script:calls | Where-Object { $_ -like 'dotnet publish *' } | Should -BeNullOrEmpty
+            $script:calls.Clear()
+            $null = Invoke-NanoPublish -RepositoryRoot $Root -Tag rel/beta/2.5.0.4
+            $publishes = @($script:calls | Where-Object { $_ -like 'dotnet publish *' })
+            $publishes | Should -HaveCount 5
+            $script:calls | Where-Object { $_ -like 'dotnet restore *' } | Should -BeNullOrEmpty
+            foreach ($publish in $publishes)
+            {
+                $publish | Should -Match '--no-restore'
+                $publish | Should -Not -Match '--source|NuGetAudit=false'
+                $component = [regex]::Match($publish, 'NanoInstaller\.(Cli|Studio|Bootstrap|Uninstall|Setup) ').Groups[1].Value
+                $flavor = if ($component -in 'Studio','Cli') { 'managed' } else { 'aot' }
+                $restore = $restores | Where-Object { $_ -like "*NanoInstaller.$component *" }
+                foreach ($call in $publish,$restore)
+                {
+                    $call.Replace('\','/') | Should -Match "-p:ArtifactsPath=.+/win-x64/Release/$flavor( |$)"
+                    $call | Should -Match '-p:SelfContained=true'
+                }
+            }
+        }
+    }
+
+    It 'refuses a missing or stale restore before publishing any component' {
+        InModuleScope NanoInstaller.Release -Parameters @{ Root = $root } {
+            param($Root)
+            { Invoke-NanoPublish -RepositoryRoot $Root } | Should -Throw '*install-dependency.ps1*'
+            Invoke-NanoDependencyInstall -RepositoryRoot $Root -NsisPath "$Root/assets/makensis.exe"
+            $script:sdk = '10.0.405'
+            { Invoke-NanoPublish -RepositoryRoot $Root } | Should -Throw '*install-dependency.ps1*'
+            $script:sdk = '10.0.404'
+            { Invoke-NanoPublish -RepositoryRoot $Root -Configuration Debug } | Should -Throw '*install-dependency.ps1*'
+            $assets = "$Root/artifacts/dependencies/win-x64/Release/aot/obj/NanoInstaller.Setup/project.assets.json"
+            [IO.File]::Delete($assets)
+            { Invoke-NanoPublish -RepositoryRoot $Root } | Should -Throw '*Setup*install-dependency.ps1*'
+            Set-Content -LiteralPath $assets '{}'
+            Set-Content -LiteralPath "$Root/Directory.Packages.props" '<Project />'
+            { Invoke-NanoPublish -RepositoryRoot $Root } | Should -Throw '*install-dependency.ps1*'
+            $script:calls | Where-Object { $_ -like 'dotnet publish *' } | Should -BeNullOrEmpty
+        }
+    }
+
+    It 'directs custom sources to preparation and rejects cached components from another SDK' {
+        InModuleScope NanoInstaller.Release -Parameters @{ Root = $root } {
+            param($Root)
+            { Invoke-NanoPublish -RepositoryRoot $Root -NuGetSource local } | Should -Throw '*install-dependency.ps1*'
+            Invoke-NanoDependencyInstall -RepositoryRoot $Root -NsisPath "$Root/assets/makensis.exe"
+            $null = Invoke-NanoPublish -RepositoryRoot $Root -Tag rel/beta/2.5.0.4 -TemplatesOnly
+            $script:sdk = '10.0.405'
+            Invoke-NanoDependencyInstall -RepositoryRoot $Root -NsisPath "$Root/assets/makensis.exe"
+            $script:calls.Clear()
+            { Invoke-NanoPublish -RepositoryRoot $Root -Tag rel/beta/2.5.0.4 -TemplatesOnly -SkipBuild } | Should -Throw '*Mismatched*'
+            $script:calls | Where-Object { $_ -like 'dotnet *' } | Should -BeNullOrEmpty
+        }
+    }
+
+    It 'invalidates previously prepared dependencies when a new restore fails' {
+        InModuleScope NanoInstaller.Release -Parameters @{ Root = $root } {
+            param($Root)
+            Invoke-NanoDependencyInstall -RepositoryRoot $Root -NsisPath "$Root/assets/makensis.exe"
+            $script:fail = 'dotnet restore '
+            { Invoke-NanoDependencyInstall -RepositoryRoot $Root -NsisPath "$Root/assets/makensis.exe" } | Should -Throw '*Injected failure*'
+            { Invoke-NanoPublish -RepositoryRoot $Root } | Should -Throw '*install-dependency.ps1*'
+        }
+    }
+
     It 'assembles only through the mocked compiler and keeps a fresh, hashed Windows release' {
         InModuleScope NanoInstaller.Release -Parameters @{ Root = $root } {
             param($Root)
+            Invoke-NanoDependencyInstall -RepositoryRoot $Root -NsisPath "$Root/assets/makensis.exe"
             $out = Invoke-NanoPublish -RepositoryRoot $Root -Release -NsisPath "$Root/assets/makensis.exe" -Jobs 3
             [IO.Path]::GetRelativePath($Root, $out).Replace('\','/') | Should -Match '^artifacts/releases/win-x64/\d{8}-\d{9}Z-[a-f0-9]{8}$'
             $manifest = Get-Content "$out/package-manifest.json" -Raw | ConvertFrom-Json
@@ -136,6 +222,20 @@ Describe 'Nano Installer local release orchestration' {
             $script:compiledPayload | Should -Match 'NanoInstaller\.Studio\.exe'
             $script:compiledPayload | Should -Match 'nano-installer\.exe'
             $script:compiledConfig | Should -Match '2\.5\.0\.123'
+            $configLines = $script:compiledConfig -split '\r?\n'
+            $helper = [IO.Path]::Combine($Root, 'scripts', 'publish', 'NanoInstaller.Install.ps1')
+            $icon = [IO.Path]::Combine($Root, 'assets', 'NanoInstaller.ico')
+            $configLines | Should -Contain ('!define NANO_HELPER "' + $helper + '"')
+            $configLines | Should -Contain ('!define NANO_ICON "' + $icon + '"')
+            $compiled = [regex]::Match($script:compiledConfig, '(?m)^!define NANO_OUTPUT "([^"]+)"').Groups[1].Value
+            $stage = [IO.Path]::GetDirectoryName($compiled)
+            $configLines | Should -Contain ('!define NANO_PAYLOAD "' + [IO.Path]::Combine($stage, 'payload.nsh') + '"')
+            $payloadLines = $script:compiledPayload -split '\r?\n'
+            foreach ($path in $manifest.Files.Path | Where-Object { $_ -like 'NanoInstaller/*' })
+            {
+                $nativePath = [IO.Path]::Combine($stage, 'output', $path.Replace('/', [IO.Path]::DirectorySeparatorChar))
+                $payloadLines | Should -Contain ('File "' + $nativePath + '"')
+            }
             $script:compiledPayload | Should -Match 'template\.json'
             foreach ($id in 'en-US','zh-CN','ja-JP')
             {
@@ -164,6 +264,7 @@ Describe 'Nano Installer local release orchestration' {
     ) {
         InModuleScope NanoInstaller.Release -Parameters @{ Root = $root; Stage = $Stage } {
             param($Root, $Stage)
+            Invoke-NanoDependencyInstall -RepositoryRoot $Root -NsisPath "$Root/assets/makensis.exe"
             $script:fail = $Stage
             { Invoke-NanoPublish -RepositoryRoot $Root -Release -NsisPath "$Root/assets/makensis.exe" -OutputDirectory "$Root/release" } | Should -Throw '*Injected failure*'
             Test-Path -LiteralPath "$Root/release" | Should -BeFalse
@@ -193,6 +294,8 @@ Describe 'Nano Installer local release orchestration' {
         InModuleScope NanoInstaller.Release -Parameters @{ Root = $root } {
             param($Root)
             $script:version = '1.0.0-dev'
+            Invoke-NanoDependencyInstall -RepositoryRoot $Root -NsisPath "$Root/assets/makensis.exe"
+            $script:calls.Clear()
             $out = Invoke-NanoPublish -RepositoryRoot $Root -TemplatesOnly -OutputDirectory "$Root/transfer"
             $template = Get-Content "$out/win-x64/template.json" -Raw | ConvertFrom-Json
             $template.protocol | Should -Be 2
@@ -210,6 +313,8 @@ Describe 'Nano Installer local release orchestration' {
             $script:version = '1.0.0-dev'
             $script:platform = 'osx-arm64'
             $script:ready = $false
+            Invoke-NanoDependencyInstall -RepositoryRoot $Root
+            $script:calls | Where-Object { $_ -like 'dotnet restore *' } | Should -HaveCount 2
             $out = Invoke-NanoPublish -RepositoryRoot $Root -Preview -OutputDirectory "$Root/preview"
             Test-Path "$out/NanoInstaller-1.0.0-dev-osx-arm64-preview.dmg" | Should -BeTrue
             $manifest = Get-Content "$out/package-manifest.json" -Raw | ConvertFrom-Json
@@ -227,6 +332,7 @@ Describe 'Nano Installer local release orchestration' {
             param($Root)
             Copy-Item -LiteralPath $script:languages -Destination "$Root/Languages" -Recurse
             $script:languages = "$Root/Languages"
+            Invoke-NanoDependencyInstall -RepositoryRoot $Root -NsisPath "$Root/assets/makensis.exe"
             $pack = "$Root/Languages/ja-JP.json"
             $json = [IO.File]::ReadAllText($pack).Replace('{1}', '{0}')
             [IO.File]::WriteAllText($pack, $json)
@@ -241,6 +347,7 @@ Describe 'Nano Installer local release orchestration' {
             param($Root)
             $script:version = '1.0.0-dev'
             $Root | Should -Not -BeNullOrEmpty
+            Invoke-NanoDependencyInstall -RepositoryRoot $Root -NsisPath "$Root/assets/makensis.exe"
             $script:protocol = 1
             { Invoke-NanoPublish -RepositoryRoot $Root -TemplatesOnly } | Should -Throw '*protocol*'
         }
@@ -249,8 +356,10 @@ Describe 'Nano Installer local release orchestration' {
     It 'transfers a matching template into a release DMG and preserves native version fields' {
         InModuleScope NanoInstaller.Release -Parameters @{ Root = $root } {
             param($Root)
+            Invoke-NanoDependencyInstall -RepositoryRoot $Root -NsisPath "$Root/assets/makensis.exe"
             $transfer = Invoke-NanoPublish -RepositoryRoot $Root -TemplatesOnly -Tag rel/beta/2.5.0.4
             $script:platform = 'osx-x64'
+            Invoke-NanoDependencyInstall -RepositoryRoot $Root
             $script:calls.Clear()
             $out = Invoke-NanoPublish -RepositoryRoot $Root -Release -Templates "$transfer/win-x64" -SigningIdentity 'Test identity'
             $plist = Get-Content "$out/Nano Installer Studio.app/Contents/Info.plist" -Raw
@@ -267,10 +376,12 @@ Describe 'Nano Installer local release orchestration' {
         InModuleScope NanoInstaller.Release -Parameters @{ Root = $root } {
             param($Root)
             $script:version = '1.0.0-dev'
-            $out = Invoke-NanoPublish -RepositoryRoot $Root -Configuration Debug -NuGetSource local
+            Invoke-NanoDependencyInstall -RepositoryRoot $Root -Configuration Debug -NsisPath "$Root/assets/makensis.exe"
+            $script:calls.Clear()
+            $out = Invoke-NanoPublish -RepositoryRoot $Root -Configuration Debug
             Test-Path "$out/NanoInstaller/cli/nano-installer.exe" | Should -BeTrue
             $script:calls | Where-Object { $_ -like 'makensis*' } | Should -BeNullOrEmpty
-            $script:calls | Where-Object { $_ -like 'dotnet publish *--source local*' } | Should -HaveCount 5
+            $script:calls | Where-Object { $_ -like 'dotnet publish *--no-restore*' } | Should -HaveCount 5
             $cache = "$Root/artifacts/publish-cache/win-x64/Debug/Cli/files/nano-installer.exe"
             Set-Content -LiteralPath $cache 'damaged'
             { Invoke-NanoPublish -RepositoryRoot $Root -SkipBuild -Configuration Debug } | Should -Throw '*Corrupted*'
@@ -283,6 +394,7 @@ Describe 'Nano Installer local release orchestration' {
             $script:version = '1.0.0-dev'
             $script:platform = 'osx-arm64'
             $script:ready = $false
+            Invoke-NanoDependencyInstall -RepositoryRoot $Root
             $script:fail = 'hdiutil verify'
             { Invoke-NanoPublish -RepositoryRoot $Root -Preview -OutputDirectory "$Root/invalid" } | Should -Throw '*Injected failure*'
             Test-Path -LiteralPath "$Root/invalid" | Should -BeFalse
