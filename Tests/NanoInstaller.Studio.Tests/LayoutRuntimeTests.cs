@@ -103,6 +103,49 @@ public sealed class LayoutRuntimeTests
         Assert.Equal(1, calls);
     }
 
+    /// <summary>A change in the agreement invalidates consent and returns the wizard to the page for review.</summary>
+    [AvaloniaTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ConsentFollowsDisplayedAgreement(bool external)
+    {
+        using var license = new LicenseFixture();
+        var request = Request() with { IsPreview = true };
+        var plan = request.Plan;
+        var page = Item("Terms", "License");
+        var viewer = Item("Agreement", "LicenseViewer", ("Page", "Terms"));
+        plan.Pages.Add(page);
+        plan.Pages.Add(Item("Review", "Summary"));
+        plan.Controls.Add(viewer);
+        if (external)
+        {
+            page.Values["LicenseFile"] = license.Defines["License"];
+            page.Values["LicenseFile.ja-JP"] = Path.Combine(Path.GetDirectoryName(page.Get("LicenseFile"))!, "missing.txt");
+        }
+        else
+        {
+            viewer.Values["Text"] = "English";
+            viewer.Values["Text.ja-JP"] = "日本語";
+        }
+        using var model = new WizardViewModel(request, (_, _, _) => throw new InvalidOperationException());
+        model.Language = "en-US";
+        await model.ActAsync("Next");
+        Assert.True(model.CanAccept);
+        model.Accepted = true;
+        await model.ActAsync("Next");
+        Assert.Equal("Review", model.PageId);
+        model.Language = "zh-CN";
+        Assert.Equal("Review", model.PageId);
+        model.Language = "ja-JP";
+        Assert.True(model.License);
+        Assert.False(model.Accepted);
+        Assert.False(model.CanAdvance);
+        Assert.Equal(!external, model.CanAccept);
+        model.Accepted = true;
+        await model.ActAsync("Next");
+        Assert.Equal(external ? "Terms" : "Review", model.PageId);
+    }
+
     /// <summary>Preview uses the actual actions, dimensions and style resolution but never installs or launches.</summary>
     [AvaloniaFact]
     public async Task InteractivePreviewAndWindowProperties()
@@ -201,7 +244,8 @@ public sealed class LayoutRuntimeTests
     public async Task CompiledTemplatesRunWithoutInstallation(string file, string language)
     {
         var path = Path.GetFullPath(file, Path.GetFullPath("../../../../../", AppContext.BaseDirectory));
-        var input = ProjectCompiler.Compile(path, scanFiles: false);
+        using var license = new LicenseFixture();
+        var input = ProjectCompiler.Compile(path, license.Defines, scanFiles: false);
         var plan = input.Plan;
         var quick = file.EndsWith("Quick.nsiw", StringComparison.Ordinal);
         var options = new WizardOptions(@"C:\Apps\Example", false, false, true, Language: language);
@@ -252,10 +296,27 @@ public sealed class LayoutRuntimeTests
                 Assert.False(Find<Button>(window, "Back").IsEffectivelyEnabled);
                 Assert.Equal(model.Labels.Next, Find<Button>(window, "WelcomeProceed").Content);
                 Click(window, "WelcomeProceed");
+                if (plan.Get("Id") == "AegiNext")
+                {
+                    Assert.True(model.License);
+                    Assert.False(Find<Button>(window, "LicenseProceed").IsEffectivelyEnabled);
+                    var accept = Find<Grid>(window, "Agreement").Children.OfType<CheckBox>().Single();
+                    accept.IsChecked = true;
+                    Flush(window);
+                    Click(window, "LicenseProceed");
+                }
                 Assert.Equal("Options", model.PageId);
                 Click(window, "Back");
-                Assert.Equal("Welcome", model.PageId);
-                Click(window, "WelcomeProceed");
+                if (plan.Get("Id") == "AegiNext")
+                {
+                    Assert.True(model.Accepted);
+                    Click(window, "LicenseProceed");
+                }
+                else
+                {
+                    Assert.Equal("Welcome", model.PageId);
+                    Click(window, "WelcomeProceed");
+                }
             }
             var choice = Find<WrapPanel>(window, "ChooseShortcutOptions").Children.OfType<CheckBox>().First();
             choice.BringIntoView();

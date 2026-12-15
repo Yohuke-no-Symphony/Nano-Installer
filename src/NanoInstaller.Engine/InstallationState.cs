@@ -45,6 +45,8 @@ public static class InstallationState
             }
             InstallPaths.Child(directory, path);
         }
+        FileAssociationRegistration.Validate(record);
+        _ = EnvironmentVariableChange.Entries(record);
         ProductDataCleanup.Validate(record);
     }
 

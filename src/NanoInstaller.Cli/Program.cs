@@ -100,7 +100,8 @@ internal static class Program
                 return new { path };
             case "validate":
                 var project = ProjectCompiler.Compile(path, args.Defines, !args.SyntaxOnly);
-                return new { product = project.Plan.Get("Id"), scanned = !args.SyntaxOnly, files = project.Files.Count };
+                return new { product = project.Plan.Get("Id"), scanned = !args.SyntaxOnly, files = project.Files.Count,
+                    prerequisites = project.Plan.Prerequisites.Count };
             case "build":
                 var watch = Stopwatch.StartNew();
                 var input = ProjectCompiler.Compile(path, args.Defines);
@@ -109,7 +110,7 @@ internal static class Program
                 using (var installer = PackageReader.Open(built))
                 {
                     return new { path = built, bytes = new FileInfo(built).Length, installer.PayloadBytes,
-                        installer.RuntimeBytes, installer.UninstallerBytes, installer.OverheadBytes, elapsedMs = watch.ElapsedMilliseconds };
+                        installer.RuntimeBytes, installer.PrerequisiteBytes, installer.UninstallerBytes, installer.OverheadBytes, elapsedMs = watch.ElapsedMilliseconds };
                 }
             case "sign":
                 var keyName = args.Get("--key-env") ?? "NANO_SIGN_KEY";
@@ -144,12 +145,13 @@ internal static class Program
                 using (var reader = PackageReader.Open(path))
                 {
                     reader.Verify(token);
-                    return new { inventoryVerified = true, files = reader.Files.Count };
+                    return new { inventoryVerified = true, files = reader.Files.Count, prerequisites = reader.Prerequisites.Count };
                 }
             case "inspect":
                 using (var reader = PackageReader.Open(path))
                 {
-                    return new { reader.Plan, reader.Files, reader.PayloadBytes, reader.OverheadBytes, reader.RuntimeBytes, reader.UninstallerBytes };
+                    return new { reader.Plan, reader.Files, reader.Prerequisites, reader.PrerequisiteBytes,
+                        reader.PayloadBytes, reader.OverheadBytes, reader.RuntimeBytes, reader.UninstallerBytes };
                 }
             default:
                 throw new ArgumentException("Unknown command.");

@@ -20,7 +20,8 @@ public sealed class ExpressionWizardTests
     public async Task ReviewsEffectiveChoices(bool desktop, bool menu, string shortcuts)
     {
         var path = Path.GetFullPath("../../../../../examples/AegiNext.nsiw", AppContext.BaseDirectory);
-        var plan = ProjectCompiler.Compile(path, scanFiles: false).Plan;
+        using var license = new LicenseFixture();
+        var plan = ProjectCompiler.Compile(path, license.Defines, scanFiles: false).Plan;
         var request = new WizardRequest(plan, new(@"C:\Apps\Example", false, desktop, true, menu, Language: "zh-CN"),
             IsPreview: true, BaseDirectory: Path.GetDirectoryName(path));
         var window = new WizardWindow(request, (_, _, _) => throw new InvalidOperationException());
@@ -35,6 +36,11 @@ public sealed class ExpressionWizardTests
                 return window.GetVisualDescendants().OfType<TextBlock>().Single(x => Equals(x.Tag, id));
             }
             await model.ActAsync("Next");
+            Assert.True(model.License);
+            Assert.Equal(LicenseFixture.TEXT, model.Body);
+            Assert.False(model.CanAdvance);
+            model.Accepted = true;
+            await model.ActAsync("Next");
             await model.ActAsync("Next");
             Assert.Equal("AegiNext 1.0.0", Label("SummaryProduct").Text);
             Assert.Equal("仅当前用户", Label("SummaryScope").Text);
@@ -47,9 +53,16 @@ public sealed class ExpressionWizardTests
             Assert.Equal(model.Directory, model.State.Get("Install.DefaultDirectory"));
             model.DesktopShortcut = false;
             model.StartMenuShortcut = false;
+            Assert.All(model.Tasks, task => Assert.False(task.Selected));
+            foreach (var task in model.Tasks)
+            {
+                task.Selected = true;
+            }
             model.Directory = @"D:\AegiNext\" + new string('字', 120);
             await model.ActAsync("Next");
             Assert.Equal("所有用户", Label("SummaryScope").Text);
+            Assert.Contains("PATH", Label("SummaryTasks").Text);
+            Assert.Contains(".aeginext", Label("SummaryTasks").Text);
             Assert.Equal("不创建", Label("SummaryShortcuts").Text);
             var label = Label("SummaryDirectory");
             Assert.Equal(model.Directory, label.Text);
@@ -75,7 +88,8 @@ public sealed class ExpressionWizardTests
     public async Task AvailableSpaceTracksTheTargetDrive()
     {
         var path = Path.GetFullPath("../../../../../examples/AegiNext.nsiw", AppContext.BaseDirectory);
-        var plan = ProjectCompiler.Compile(path, scanFiles: false).Plan;
+        using var license = new LicenseFixture();
+        var plan = ProjectCompiler.Compile(path, license.Defines, scanFiles: false).Plan;
         var environment = new WizardEnvironment("roaming", "local", "programs", drive => drive == @"D:\" ? 1024 : null);
         var request = new WizardRequest(plan, new(@"C:\App", false, false, false), IsPreview: true,
             BaseDirectory: Path.GetDirectoryName(path), RequiredBytes: 512, Environment: environment);
@@ -84,6 +98,11 @@ public sealed class ExpressionWizardTests
         {
             window.Show();
             var model = Assert.IsType<WizardViewModel>(Assert.IsType<WizardView>(window.Content).DataContext);
+            await model.ActAsync("Next");
+            Assert.True(model.License);
+            Assert.Equal(LicenseFixture.TEXT, model.Body);
+            Assert.False(model.CanAdvance);
+            model.Accepted = true;
             await model.ActAsync("Next");
             await model.ActAsync("Next");
             Dispatcher.UIThread.RunJobs();

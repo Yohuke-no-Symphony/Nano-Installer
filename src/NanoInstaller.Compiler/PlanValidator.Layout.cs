@@ -36,6 +36,21 @@ internal sealed partial class PlanValidator
             var section = "Pages." + page.Id;
             Required(section, page.Values, "Type");
             Choice(section, page.Values, "Type", [.. LayoutVocabulary.Pages]);
+            var licenseFiles = page.Values.Keys.Where(LicenseDocument.IsSource).ToArray();
+            if (licenseFiles.Length > 0)
+            {
+                if (page.Get("Type") != "License" || !page.Values.ContainsKey("LicenseFile") ||
+                    page.Values.Keys.Any(key => key.Split('.')[0].Equals("Text", StringComparison.OrdinalIgnoreCase)) ||
+                    plan.Controls.Any(item => LicenseDocument.IsViewer(page, item) && item.Values.Keys.Any(key => key.Split('.')[0].Equals("Text", StringComparison.OrdinalIgnoreCase))))
+                {
+                    throw script.Error(section, licenseFiles[0], new("Diagnostic.LicenseSource",
+                        "Set LicenseFile on a License page with a default file and no inline agreement."));
+                }
+                foreach (var key in licenseFiles)
+                {
+                    Required(section, page.Values, key);
+                }
+            }
             Number(section, page.Values, "Order", 0);
             if (page.Get("Next") is { Length: > 0 } next && !pages.ContainsKey(next))
             {

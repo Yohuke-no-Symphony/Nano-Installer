@@ -62,7 +62,7 @@ public static class PackageBuilder
                 "Diagnostic.SigningOptions", "Signing requires both a certificate thumbprint and a timestamp URL.");
         }
         if (keyPath != null && (string.IsNullOrWhiteSpace(plan.Get("Tag")) ||
-            input.Files.Concat(input.Resources).Any(f => string.Equals(Path.GetFullPath(f.SourcePath),
+            input.Files.Concat(input.Resources).Concat(input.Prerequisites).Any(f => string.Equals(Path.GetFullPath(f.SourcePath),
                 Path.GetFullPath(keyPath), StringComparison.OrdinalIgnoreCase))))
         {
             throw DiagnosticMessage.InvalidData(
@@ -100,7 +100,8 @@ public static class PackageBuilder
             using (var stream = new FileStream(setup, FileMode.Append, FileAccess.Write, FileShare.None))
             {
                 var instructions = plan with { Signing = new(), Files = [] };
-                PackageWriter.Write(stream, instructions, runtime, [.. input.Files, new(uninstaller, "Uninstall.exe")], level, cancellationToken);
+                PackageWriter.Write(stream, instructions, runtime, [.. input.Files, new(uninstaller, "Uninstall.exe")],
+                    level, cancellationToken, input.Prerequisites);
             }
             cancellationToken.ThrowIfCancellationRequested();
             if (thumb.Length > 0)

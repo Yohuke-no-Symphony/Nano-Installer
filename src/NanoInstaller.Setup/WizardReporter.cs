@@ -10,6 +10,9 @@ internal sealed class WizardReporter(IProgress<WizardProgress> progress, string?
     {
         var text = (language, value.Phase) switch
         {
+            ("zh-CN", "Prerequisite") => $"正在安装依赖 {value.Item}",
+            ("ja-JP", "Prerequisite") => $"前提ソフトウェア {value.Item} をインストールしています",
+            (_, "Prerequisite") => $"Installing prerequisite {value.Item}",
             ("zh-CN", "Extracting") => "正在解压并校验文件",
             ("zh-CN", "BackingUp") => "正在备份原安装",
             ("zh-CN", "Installing") => "正在安装",

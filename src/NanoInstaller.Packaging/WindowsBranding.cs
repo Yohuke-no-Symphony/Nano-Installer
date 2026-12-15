@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Text;
 using Microsoft.NET.HostModel;
 using NanoInstaller.Core;
@@ -9,38 +8,26 @@ internal static class WindowsBranding
 {
     internal static void Apply(string path, InstallPlan plan, string? icon, string description)
     {
-        using var updater = new ResourceUpdater(path);
-        if (!string.IsNullOrEmpty(icon))
+        var productIcon = string.IsNullOrEmpty(icon) ? null : WindowsIcon.Read(icon);
+        var version = CreateVersion(plan, description, Path.GetFileName(path));
+        using var executable = File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+        if (productIcon != null)
         {
-            using var input = File.OpenRead(icon);
-            using var reader = new BinaryReader(input);
-            if (reader.ReadUInt32() != 65536 || reader.ReadUInt16() is not (var frames and > 0 and <= 128))
-            {
-                throw DiagnosticMessage.InvalidData("Diagnostic.IconFile", "Expected a Windows ICO file.");
-            }
-            using var group = new MemoryStream();
-            using var writer = new BinaryWriter(group);
-            writer.Write(65536);
-            writer.Write(frames);
-            for (ushort id = 1; id <= frames; id++)
-            {
-                input.Position = 6 + (id - 1) * 16;
-                var header = reader.ReadBytes(12);
-                var offset = reader.ReadUInt32();
-                var size = BinaryPrimitives.ReadInt32LittleEndian(header.AsSpan(8));
-                if (size is < 1 or > 4194304 || (long)offset + size > input.Length)
-                {
-                    throw DiagnosticMessage.InvalidData("Diagnostic.IconFrame", "Invalid icon frame.");
-                }
-                input.Position = offset;
-                updater.AddResource(reader.ReadBytes(size), 3, id);
-                writer.Write(header);
-                writer.Write(id);
-            }
-            updater.AddResource(group.ToArray(), 14, 32512);
+            PeIconResources.RemoveExisting(executable);
         }
-        updater.AddResource(CreateVersion(plan, description, Path.GetFileName(path)), 16, 1);
-        updater.Update();
+        using (var updater = new ResourceUpdater(executable, leaveOpen: true))
+        {
+            if (productIcon != null)
+            {
+                PeIconResources.Add(updater, productIcon);
+            }
+            updater.AddResource(version, 16, 1);
+            updater.Update();
+        }
+        if (productIcon != null)
+        {
+            PeIconResources.Verify(executable, productIcon);
+        }
     }
 
     private static byte[] CreateVersion(InstallPlan plan, string description, string name)

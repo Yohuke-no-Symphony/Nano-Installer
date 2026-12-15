@@ -200,7 +200,7 @@ function New-NanoTemplate
     [ordered]@{
         protocol = 2
         version = $ProductVersion
-        capabilities = @('expressions', 'uninstallActions')
+        capabilities = @('expressions', 'uninstallActions', 'windowsIntegration', 'licenseFiles', 'environmentVariables', 'urlProtocols', 'prerequisites')
         files = $hashes
     } | ConvertTo-Json -Depth 4 |
         Set-Content -LiteralPath "$folder/template.json" -Encoding utf8NoBOM

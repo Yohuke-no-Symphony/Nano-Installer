@@ -76,6 +76,14 @@ public sealed class ProjectCompilerTests : IDisposable
     [InlineData("[Files.Unsafe]\nSource=app\nInclude=../*")]
     [InlineData("[Tasks.DesktopShortcut]\nName=Invalid")]
     [InlineData("[Actions.Path]\nType=AddToPath\nArguments=x")]
+    [InlineData("[Environment.Cli]\nType=AddToPath\nTarget=../outside")]
+    [InlineData("[Environment.Cli]\nType=Launch")]
+    [InlineData("[FileAssociations.Project]\nExtension=*.app")]
+    [InlineData("[FileAssociations.Project]\nExtension=.app\nTarget=demo.txt")]
+    [InlineData("[FileAssociations.Project]\nExtension=.app\n[FileAssociations.Second]\nExtension=.APP")]
+    [InlineData("[Shortcuts.App]\nLocation=Desktop\nName=App\nWorkingDirectory=../escape")]
+    [InlineData("[Shortcuts.App]\nLocation=Desktop\nName=App\nIcon=payload.png")]
+    [InlineData("[Shortcuts.App]\nLocation=Desktop\nName=App\nIconIndex=-1")]
     [InlineData("[Unknown]\nX=1")]
     public void RejectsMalformedProjects(string extra)
     {
@@ -115,6 +123,40 @@ public sealed class ProjectCompilerTests : IDisposable
         Assert.Equal(["Demo.exe", "lang/en.json"], result.Files.Select(x => x.TargetPath).ToArray());
         Assert.Equal("cache", Assert.Single(result.Plan.Directories).Get("Path"));
         Assert.Throws<ScriptException>(() => ProjectCompiler.CompileText(text.Replace("lang/*.json", "missing.txt"), root));
+    }
+
+    /// <summary>Shell metadata is limited to declared files and folders, with PATH sharing the existing action format.</summary>
+    [Fact]
+    public void CompilesWindowsIntegration()
+    {
+        Write("app/Demo.exe");
+        Write("app/tools/Logo.ico");
+        var project = PROJECT + """
+
+            [Tasks.AddToPath]
+            Selected=false
+            [Environment.Cli]
+            Type=AddToPath
+            Target=tools
+            Condition=Task.AddToPath
+            [FileAssociations.Document]
+            Extension=.demo
+            Icon=tools/Logo.ico
+            [Shortcuts.Start]
+            Location=StartMenu
+            Name=Demo
+            Icon=Demo.exe
+            IconIndex=0
+            WorkingDirectory=tools
+            """;
+        var input = ProjectCompiler.CompileText(project, root);
+        Assert.Equal(".demo", Assert.Single(input.Plan.FileAssociations).Get("Extension"));
+        Assert.Equal("Task.AddToPath", Assert.Single(input.Plan.Actions).Get("Condition"));
+        foreach (var value in new[] { "tools/Logo.ico", "WorkingDirectory=tools", "Target=tools" })
+        {
+            var broken = project.Replace(value, value.Replace("tools", "absent"));
+            Assert.Throws<ScriptException>(() => ProjectCompiler.CompileText(broken, root));
+        }
     }
 
     /// <summary>Windows names must remain unique even on case-sensitive build hosts.</summary>
@@ -182,19 +224,21 @@ public sealed class ProjectCompilerTests : IDisposable
         var preview = ProjectCompiler.Compile(path, scanFiles: false);
         Assert.Equal(id, preview.Plan.Get("Id"));
         Assert.Equal(exe, preview.Plan.Get("EntryPoint"));
-        Assert.Equal(5, preview.Plan.Pages.Count);
+        Assert.Equal(id == "AegiNext" ? 6 : 5, preview.Plan.Pages.Count);
         foreach (var item in new[] { exe, "aegn-exporter.exe", "aegnc.exe", "aegn-mcp.exe", "cli/nano-installer.exe" })
         {
             Write("payload/" + item);
         }
         Write("icon.ico");
         Write("logo.png");
+        Write("LICENSE");
         Directory.CreateDirectory(Path.Combine(root, "payload", "empty"));
         var result = ProjectCompiler.Compile(path, new Dictionary<string, string>
         {
             ["Payload"] = Path.Combine(root, "payload"),
             ["Icon"] = Path.Combine(root, "icon.ico"),
             ["Logo"] = Path.Combine(root, "logo.png"),
+            ["License"] = Path.Combine(root, "LICENSE"),
             ["Tag"] = "rel/beta/2.1.0.4",
             ["ProductVersion"] = "2.1.0-beta.4",
             ["FileVersion"] = "2.1.0.101"
@@ -204,7 +248,16 @@ public sealed class ProjectCompilerTests : IDisposable
         Assert.Equal("2.1.0-beta.4", result.Plan.Get("Version"));
         Assert.Equal("2.1.0.101", result.Plan.Get("FileVersion"));
         Assert.Empty(result.Plan.Files);
-        if (id is "AegiNext" or "NanoInstaller")
+        if (id == "AegiNext")
+        {
+            var license = Assert.Single(result.Plan.Pages, page => page.Get("Type") == "License");
+            Assert.Contains(result.Resources, file => file.TargetPath == license.Get("LicenseFile"));
+            Assert.Equal(2, result.Resources.Count);
+            Assert.Equal(".aeginext", Assert.Single(result.Plan.FileAssociations).Get("Extension"));
+            Assert.Equal("AddToPath", Assert.Single(result.Plan.Actions).Get("Type"));
+            Assert.All(result.Plan.Tasks, task => Assert.Equal("false", task.Get("Selected")));
+        }
+        else if (id == "NanoInstaller")
         {
             Assert.StartsWith("branding/", Assert.Single(result.Resources).TargetPath);
         }

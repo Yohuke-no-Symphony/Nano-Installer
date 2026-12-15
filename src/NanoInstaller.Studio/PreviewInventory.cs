@@ -37,6 +37,6 @@ internal sealed record PreviewInventory(PackageFile[] Files, List<PlanItem> Dire
             choices.Language, choices.LaunchApplication);
         var selected = InstallSelection.Resolve(plan with { Directories = Directories },
             [.. Files, new(InstallPaths.UNINSTALLER, 0, "")], options);
-        return new(selected, token);
+        return new(selected, plan.Prerequisites, token);
     }
 }

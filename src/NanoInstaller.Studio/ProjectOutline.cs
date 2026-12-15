@@ -10,9 +10,10 @@ internal static class ProjectOutline
         "CheckBox", "TextBox", "DirectoryPicker", "ProgressBar", "ComponentList"];
     internal static readonly string[] Pages = ["Welcome", "License", "Options", "Summary", "Progress", "Finish"];
     internal static readonly string[] Groups = ["Setup", "Variables", "Computed", "Files", "Directories", "Components", "Tasks", "Shortcuts",
-        "Registry", "Actions", "Languages", "Theme", "Window", "Layout", "Styles", "Pages", "Controls", "Upgrade", "Uninstall",
+        "Environment", "FileAssociations", "UrlProtocols", "Prerequisites", "Registry", "Actions", "Languages", "Theme", "Window", "Layout", "Styles", "Pages", "Controls", "Upgrade", "Uninstall",
         "UninstallActions", "Signing", "Output"];
-    internal static readonly string[] Multiple = ["Files", "Directories", "Components", "Tasks", "Shortcuts", "Registry", "Actions",
+    internal static readonly string[] Multiple = ["Files", "Directories", "Components", "Tasks", "Shortcuts",
+        "Environment", "FileAssociations", "UrlProtocols", "Prerequisites", "Registry", "Actions",
         "Styles", "Pages", "Controls", "UninstallActions"];
 
     internal static bool HasCustomKeys(string group) => group is "Variables" or "Computed";
@@ -172,6 +173,9 @@ internal static class ProjectOutline
         ("Styles" or "Controls", "VerticalAlignment") => ["", "Top", "Center", "Bottom", "Stretch"],
         ("Controls", "Page") => ["", .. Items(script, "Pages").Select(Id)],
         ("Controls", "Orientation") => ["", "Vertical", "Horizontal"],
+        ("Environment", "Type") => ["AddToPath", "SetVariable"],
+        ("Prerequisites", "RequireAdmin") => ["", "true", "false"],
+        ("Prerequisites", "DetectHive") => ["", "HKLM", "HKCU"],
         ("Actions", "Type") => ["Launch", "AddToPath"],
         ("UninstallActions", "Type") => ["RemoveDirectory"],
         ("UninstallActions", "Root") => ["ProductAppData"],
@@ -203,6 +207,16 @@ internal static class ProjectOutline
                 allowed = allowed.Where(key => key is not ("Next" or "StepTitle"));
             }
         }
+        if (group == "Environment")
+        {
+            allowed = script.Get(section, "Type") == "SetVariable"
+                ? allowed.Where(key => key != "Target")
+                : allowed.Where(key => key is not ("Name" or "Value"));
+        }
+        if (group == "Pages" && (!UsesLayout(script) || script.Get(section, "Type") != "License"))
+        {
+            allowed = allowed.Where(key => key != "LicenseFile");
+        }
         if (UsesLayout(script) && group == "Controls")
         {
             var type = script.Get(section, "Type");
@@ -232,7 +246,7 @@ internal static class ProjectOutline
         var fields = allowed as IReadOnlyList<string> ?? allowed.ToArray();
         var keys = includeExisting ? fields.Concat(script.GetValues(section).Keys) : fields;
         var localized = fields.Where(key => ExpressionVocabulary.SupportsInterpolation(group, key) ||
-            (group, key) is ("Components" or "Tasks", "Name") or ("Uninstall", "CleanupText"));
+            (group, key) is ("Components" or "Tasks", "Name") or ("Uninstall", "CleanupText") or ("Pages", "LicenseFile"));
         return keys.Concat(localized.SelectMany(key => new[] { $"{key}.zh-CN", $"{key}.en-US", $"{key}.ja-JP" }))
             .Distinct(StringComparer.OrdinalIgnoreCase);
     }

@@ -43,6 +43,9 @@ public sealed class LayoutProtocolTests
         Assert.Equal(1, index!.Plan.SchemaVersion);
         Assert.Empty(index.Plan.Layout);
         Assert.Empty(index.Plan.Styles);
+        Assert.Empty(index.Plan.FileAssociations);
+        Assert.Empty(index.Plan.UrlProtocols);
+        Assert.Empty(index.Plan.Prerequisites);
     }
 
     /// <summary>The tool refuses incompatible protocols and same-version runtimes lacking the new DSL support.</summary>
@@ -55,7 +58,12 @@ public sealed class LayoutProtocolTests
         var directory = Directory.CreateTempSubdirectory("NanoTemplateMeta");
         try
         {
-            var json = JsonSerializer.Serialize(new { protocol, version = TemplateCatalog.VERSION });
+            var json = JsonSerializer.Serialize(new
+            {
+                protocol,
+                version = TemplateCatalog.VERSION,
+                capabilities = new[] { "expressions", "uninstallActions" }
+            });
             File.WriteAllText(Path.Combine(directory.FullName, "template.json"), json);
             var error = Assert.Throws<InvalidDataException>(() => TemplateCatalog.Validate(directory.FullName));
             Assert.Contains("Incompatible", error.Message);

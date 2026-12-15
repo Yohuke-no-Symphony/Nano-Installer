@@ -39,7 +39,7 @@ internal sealed record NewProjectRequest(string Name, string Id, string EntryPoi
             await File.WriteAllTextAsync(draft, text);
             if (layout is { Resources.Count: > 0 })
             {
-                await Task.Run(() => LayoutTemplateStore.CopyImages(layout, staged));
+                await Task.Run(() => LayoutTemplateStore.CopyResources(layout, staged));
                 Directory.Move(staged, assets);
                 copied = true;
             }

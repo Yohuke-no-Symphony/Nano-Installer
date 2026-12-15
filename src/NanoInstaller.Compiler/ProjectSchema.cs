@@ -21,7 +21,7 @@ internal static class ProjectSchema
         ["Window"] = ["Title", "Width", "Height", "MinWidth", "MinHeight", "CanResize", "Icon"],
         ["Layout"] = ["Version", "Root", "StartPage"],
         ["Styles"] = [.. LayoutVocabulary.StyleProperties],
-        ["Pages"] = ["Type", "Title", "Description", "Text", "Order", "Condition", "Next", "StepTitle"],
+        ["Pages"] = ["Type", "Title", "Description", "Text", "Order", "Condition", "Next", "StepTitle", "LicenseFile"],
         ["Controls"] = ["Type", "Page", "Parent", "Order", "Text", "X", "Y", "Orientation", "Group",
             "Checked", "Action", "Source", "Condition", "Binding", "Scope", "OnPage", "Style", "Visible", "Locked", "State",
             "Columns", "Rows", "Row", "Column", "RowSpan", "ColumnSpan", "Dock", "Items", "Target", .. LayoutVocabulary.StyleProperties],
@@ -29,7 +29,11 @@ internal static class ProjectSchema
         ["Tasks"] = ["Name", "Selected", "Required", "Condition"],
         ["Files"] = ["Source", "Target", "Include", "Exclude", "Required", "Component", "Condition", "KeepEmptyDirectories"],
         ["Directories"] = ["Path", "Component", "Condition"],
-        ["Shortcuts"] = ["Location", "Name", "Target", "Arguments", "Component", "Condition"],
+        ["Shortcuts"] = ["Location", "Name", "Target", "Arguments", "Icon", "IconIndex", "WorkingDirectory", "Component", "Condition"],
+        ["FileAssociations"] = ["Extension", "Name", "Target", "Icon", "IconIndex", "Component", "Condition"],
+        ["UrlProtocols"] = ["Scheme", "Name", "Target", "Icon", "IconIndex", "Component", "Condition"],
+        ["Environment"] = ["Type", "Target", "Name", "Value", "Component", "Condition"],
+        ["Prerequisites"] = ["Source", "Name", "Arguments", "RequireAdmin", "DetectHive", "DetectKey", "DetectValue", "MinVersion"],
         ["Registry"] = ["Key", "Name", "Type", "Value", "Component", "Condition"],
         ["Actions"] = ["Type", "Target", "Arguments", "Component", "Condition"],
         ["Upgrade"] = ["Legacy", "RegistryId", "AllowDowngrade"],
@@ -47,7 +51,7 @@ internal static class ProjectSchema
         return Array.AsReadOnly(fields.GetValueOrDefault(group, []));
     }
 
-    internal static Dictionary<string, string> AddSection(ScriptDocument script, string section, InstallPlan plan)
+    internal static Dictionary<string, string> AddSection(ScriptDocument script, string section, InstallPlan plan, List<PlanItem> environment)
     {
         var parts = section.Split('.', 2);
         var group = parts[0];
@@ -72,7 +76,7 @@ internal static class ProjectSchema
             }
             var name = key.Split('.', 2);
             var localized = name.Length == 2 && name[1] is "zh-CN" or "ja-JP" or "en-US" &&
-                (group.ToUpperInvariant(), name[0].ToUpperInvariant()) is ("WINDOW", "TITLE") or ("PAGES", "STEPTITLE" or "TITLE" or "DESCRIPTION" or "TEXT")
+                (group.ToUpperInvariant(), name[0].ToUpperInvariant()) is ("WINDOW", "TITLE") or ("PAGES", "LICENSEFILE" or "STEPTITLE" or "TITLE" or "DESCRIPTION" or "TEXT")
                     or ("CONTROLS", "TEXT") or ("UNINSTALL", "CLEANUPTEXT") or ("COMPONENTS" or "TASKS", "NAME");
             if (plan.SchemaVersion == 1 && legacyKeys.TryGetValue(group, out var keys) &&
                 !keys.Contains(name[0], StringComparer.OrdinalIgnoreCase))
@@ -112,6 +116,10 @@ internal static class ProjectSchema
             "FILES" => plan.Files,
             "DIRECTORIES" => plan.Directories,
             "SHORTCUTS" => plan.Shortcuts,
+            "FILEASSOCIATIONS" => plan.FileAssociations,
+            "ENVIRONMENT" => environment,
+            "URLPROTOCOLS" => plan.UrlProtocols,
+            "PREREQUISITES" => plan.Prerequisites,
             "REGISTRY" => plan.Registry,
             "ACTIONS" => plan.Actions,
             "UNINSTALLACTIONS" => plan.UninstallActions,

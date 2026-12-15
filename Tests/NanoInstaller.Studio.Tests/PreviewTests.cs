@@ -34,7 +34,26 @@ public sealed class PreviewTests
             Value={app}
             Condition=Scope == 'AllUsers'
 
-            [Actions.Path]
+            [FileAssociations.Project]
+            Extension=.myproject
+            Component=Extras
+
+            [Prerequisites.Framework]
+            Source=nonexistent/runtime.msi
+            Name=Example runtime
+            RequireAdmin=true
+
+            [Environment.Home]
+            Type=SetVariable
+            Name=APP_HOME
+            Value={app}\{scope}
+            Component=Extras
+
+            [UrlProtocols.Launch]
+            Scheme=demo-project
+            Component=Extras
+
+            [Environment.Path]
             Type=AddToPath
             Target=plugins
             Component=Extras
@@ -54,10 +73,15 @@ public sealed class PreviewTests
         Assert.Contains(studio.Output, line => line.Detail.Contains(@"HKLM\Software\Vendor\MyApp") && line.Detail.Contains(wizard.Directory));
         Assert.Contains(studio.Output, line => line.Detail.Contains("Desktop") && line.Detail.Contains("My App.lnk"));
         Assert.Contains(studio.Output, line => line.Detail.Contains("Environment") && line.Detail.Contains("plugins"));
+        Assert.Contains(studio.Output, line => line.Detail.Contains(@"HKLM\Software\Classes\.myproject\OpenWithProgids"));
+        Assert.Contains(studio.Output, line => line.Detail.Contains(@"\Environment\APP_HOME = " + wizard.Directory + @"\AllUsers"));
+        Assert.Contains(studio.Output, line => line.Detail.Contains(@"HKLM\Software\Classes\demo-project\URL Protocol"));
+        Assert.Contains(studio.Output, line => line.Detail.Contains("Example runtime"));
         Assert.Equal(1, studio.BottomTab);
         await request.Simulate!(request.Defaults, CancellationToken.None);
         Assert.DoesNotContain(studio.Output, line => line.Detail.Contains("addon.dll") || line.Detail.Contains("cache") ||
-            line.Detail.Contains("Desktop") || line.Detail.Contains("HKLM"));
+            line.Detail.Contains("Desktop") || line.Detail.Contains("HKLM") || line.Detail.Contains(".myproject") ||
+            line.Detail.Contains("APP_HOME") || line.Detail.Contains("demo-project"));
     }
 
     /// <summary>A scanned manifest is reused without reopening any input files and invalidated on edit.</summary>

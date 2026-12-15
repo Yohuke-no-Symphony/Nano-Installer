@@ -102,7 +102,41 @@ public static partial class WindowsAccess
     /// <summary>Shows a native error when no installer window is available.</summary>
     public static void ShowError(string message) => MessageBox(0, message, "Nano Installer", 0x10);
 
+    /// <summary>Informs interactive users when a prerequisite requested a restart.</summary>
+    public static void ShowRestartNotice(string name, string? language)
+    {
+        var message = language switch
+        {
+            "zh-CN" => "安装已完成。请重启 Windows 以完成依赖安装。",
+            "ja-JP" => "インストールが完了しました。前提ソフトウェアの設定を完了するには Windows を再起動してください。",
+            _ => "Installation complete. Restart Windows to finish setting up the prerequisites."
+        };
+        MessageBox(0, message, name, 0x40);
+    }
+
     internal static void ShowWarning(string name, string message) => MessageBox(0, message, name, 0x30);
+
+    internal static bool ConfirmEnvironmentReplacement(InstallRecord record, string name)
+    {
+        const uint YES_NO = 0x04;
+        const uint WARNING = 0x30;
+        const uint DEFAULT_NO = 0x100;
+        const uint FOREGROUND = 0x10000;
+        const int YES = 6;
+        const int NO = 7;
+        var message = record.Options.Language switch
+        {
+            "zh-CN" => $"{(record.AllUsers ? "系统" : "当前用户")}环境变量“{name}”已存在，且值不同。是否覆盖？选择“否”将保留原值并继续安装。",
+            "ja-JP" => $"{(record.AllUsers ? "システム" : "現在のユーザーの")}環境変数「{name}」には別の値が設定されています。上書きしますか？「いいえ」を選ぶと、現在の値を保持してインストールを続行します。",
+            _ => $"The {(record.AllUsers ? "system" : "current user")} environment variable “{name}” has a different value. Overwrite it? Select No to keep the current value and continue installing."
+        };
+        return MessageBox(0, message, record.Name, YES_NO | WARNING | DEFAULT_NO | FOREGROUND) switch
+        {
+            YES => true,
+            NO => false,
+            _ => throw new IOException("Unable to confirm the environment variable change.")
+        };
+    }
 
     [LibraryImport("user32.dll", EntryPoint = "SendMessageTimeoutW", StringMarshalling = StringMarshalling.Utf16)]
     private static partial nint SendMessageTimeout(nint window, uint message, nuint data, string name, uint flags, uint timeout, out nuint result);

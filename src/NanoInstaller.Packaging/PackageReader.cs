@@ -16,11 +16,15 @@ public sealed class PackageReader : IDisposable
     {
         this.stream = stream;
         this.index = index;
+        Plan = index.Plan with { Prerequisites = ReadPrerequisitePlan() };
+        Prerequisites = index.Prerequisites.Select(entry => entry.File).ToList().AsReadOnly();
     }
 
-    public InstallPlan Plan => index.Plan;
+    public InstallPlan Plan { get; }
     public IReadOnlyList<PackageFile> Files => index.Payload;
-    public long RuntimeBytes => index.PayloadOffset - index.RuntimeOffset;
+    public IReadOnlyList<PackageFile> Prerequisites { get; }
+    public long RuntimeBytes => index.RuntimeEnd - index.RuntimeOffset;
+    public long PrerequisiteBytes => index.PayloadOffset - index.RuntimeEnd;
     public long PayloadBytes => index.ApplicationEnd - index.PayloadOffset;
     public long UninstallerBytes => index.DataEnd - index.ApplicationEnd;
     public long OverheadBytes => stream.Length - PayloadBytes;
@@ -49,6 +53,7 @@ public sealed class PackageReader : IDisposable
             }
             var index = JsonSerializer.Deserialize(bytes, PackageJson.Default.PackageIndex);
             if (index?.Plan?.SchemaVersion is not (1 or LayoutVocabulary.VERSION) ||
+                index.Plan.FileAssociations == null || index.Plan.UrlProtocols == null ||
                 index.Plan.Computed == null || index.Plan.Uninstall == null || index.Plan.UninstallActions == null ||
                 index.Plan.Layout == null || index.Plan.Window == null || index.Plan.Styles == null ||
                 index.Plan.SchemaVersion == LayoutVocabulary.VERSION && index.Plan.Layout.GetValueOrDefault("Version") != "2" ||
@@ -66,6 +71,7 @@ public sealed class PackageReader : IDisposable
                 }
                 PackagePaths.CheckEntries(section.Select(file => file.Path));
             }
+            index.ValidatePrerequisites();
             return new(stream, index);
         }
         catch
@@ -78,17 +84,52 @@ public sealed class PackageReader : IDisposable
     /// <summary>Checks all blocks and digests without writing to disk.</summary>
     public void Verify(CancellationToken cancellationToken = default)
     {
-        Decode(null, index.Runtime, index.RuntimeOffset, index.PayloadOffset, null, cancellationToken);
+        Decode(null, index.Runtime, index.RuntimeOffset, index.RuntimeEnd, null, cancellationToken);
+        DecodePrerequisites(null, cancellationToken);
         Decode(null, index.Payload, index.PayloadOffset, index.DataEnd, null, cancellationToken);
     }
 
     /// <summary>Extracts just the wizard and its dependencies.</summary>
     public void ExtractRuntime(string directory) =>
-        Decode(directory, index.Runtime, index.RuntimeOffset, index.PayloadOffset, null, default);
+        Decode(Prepare(directory, default), index.Runtime, index.RuntimeOffset, index.RuntimeEnd, null, default);
+
+    /// <summary>Returns a fresh copy of the validated executable declarations in package order.</summary>
+    public List<PlanItem> ReadPrerequisitePlan() => index.Plan.Prerequisites
+        .Select(item => new PlanItem(item.Id, new(item.Values, StringComparer.OrdinalIgnoreCase))).ToList();
+
+    /// <summary>Extracts the prerequisite installers separately from both the runtime and the application.</summary>
+    public void ExtractPrerequisites(string directory, CancellationToken cancellationToken = default) =>
+        DecodePrerequisites(Prepare(directory, cancellationToken), cancellationToken);
+
+    /// <summary>Extracts and verifies a single declared installer without decoding other packages.</summary>
+    public PackageFile ExtractPrerequisite(string id, string directory, CancellationToken cancellationToken = default)
+    {
+        var position = index.Plan.Prerequisites.FindIndex(item => item.Id == id);
+        if (position < 0)
+        {
+            throw DiagnosticMessage.InvalidData("Diagnostic.Inventory", "Invalid inventory.");
+        }
+        DecodePrerequisite(position, Prepare(directory, cancellationToken), cancellationToken);
+        return index.Prerequisites[position].File;
+    }
+
+    private void DecodePrerequisites(string? directory, CancellationToken token)
+    {
+        for (var position = 0; position < index.Prerequisites.Count; position++)
+        {
+            DecodePrerequisite(position, directory, token);
+        }
+    }
+
+    private void DecodePrerequisite(int position, string? directory, CancellationToken token)
+    {
+        var entry = index.Prerequisites[position];
+        Decode(directory, [entry.File], entry.Offset, index.PrerequisiteEnd(position), null, token);
+    }
 
     /// <summary>Extracts the application to a new or empty staging folder.</summary>
     public void ExtractPayload(string directory, IProgress<long>? progress = null, CancellationToken cancellationToken = default) =>
-        Decode(directory, index.Payload, index.PayloadOffset, index.DataEnd, progress, cancellationToken);
+        Decode(Prepare(directory, cancellationToken), index.Payload, index.PayloadOffset, index.DataEnd, progress, cancellationToken);
 
     /// <inheritdoc />
     public void Dispose() => stream.Dispose();
@@ -130,18 +171,22 @@ public sealed class PackageReader : IDisposable
         return offset;
     }
 
-    private void Decode(string? root, List<PackageFile> files, long start, long end, IProgress<long>? progress, CancellationToken token)
+    private static string Prepare(string directory, CancellationToken token)
     {
-        if (root != null)
+        token.ThrowIfCancellationRequested();
+        Directory.CreateDirectory(directory);
+        PackagePaths.RejectLink(directory);
+        if (Directory.EnumerateFileSystemEntries(directory).Any())
         {
-            Directory.CreateDirectory(root);
-            PackagePaths.RejectLink(root);
-            if (Directory.EnumerateFileSystemEntries(root).Any())
-            {
-                throw new DiagnosticMessage("Diagnostic.StagingDirectory", "Staging directory must be empty.")
-                    .CreateException(text => new IOException(text));
-            }
+            throw new DiagnosticMessage("Diagnostic.StagingDirectory", "Staging directory must be empty.")
+                .CreateException(text => new IOException(text));
         }
+        return directory;
+    }
+
+    private void Decode(string? root, IReadOnlyList<PackageFile> files, long start, long end, IProgress<long>? progress, CancellationToken token)
+    {
+        token.ThrowIfCancellationRequested();
         stream.Position = start;
         using var reader = new BinaryReader(stream, System.Text.Encoding.UTF8, true);
         var raw = ArrayPool<byte>.Shared.Rent(LzmaBlock.CAPACITY);

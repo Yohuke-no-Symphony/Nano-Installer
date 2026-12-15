@@ -268,9 +268,13 @@ public sealed partial class StudioWindow : Window
             var folders = await StorageProvider.OpenFolderPickerAsync(new() { Title = model.Labels.Open });
             return folders.FirstOrDefault()?.TryGetLocalPath();
         }
-        var filter = group == "Files" ? FilePickerFileTypes.All : key == "Icon"
-            ? new FilePickerFileType("ICO") { Patterns = ["*.ico"] }
-            : new FilePickerFileType("PNG, JPG, WEBP, BMP") { Patterns = ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp"] };
+        var filter = (group, key) switch
+        {
+            ("Files" or "Pages", _) => FilePickerFileTypes.All,
+            ("Prerequisites", "Source") => new FilePickerFileType("EXE, MSI") { Patterns = ["*.exe", "*.msi"] },
+            ("Setup", "Icon") => new FilePickerFileType("ICO") { Patterns = ["*.ico"] },
+            _ => new FilePickerFileType("PNG, JPG, WEBP, BMP") { Patterns = ["*.png", "*.jpg", "*.jpeg", "*.webp", "*.bmp"] }
+        };
         var files = await StorageProvider.OpenFilePickerAsync(new() { Title = model.Labels.Open, FileTypeFilter = [filter] });
         return files.FirstOrDefault()?.TryGetLocalPath();
     }

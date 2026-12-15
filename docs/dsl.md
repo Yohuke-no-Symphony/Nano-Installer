@@ -28,7 +28,7 @@ Include=**/*
 Exclude=**/*.pdb
 Required=Editor.exe,tools/editor-cli.exe
 
-[Actions.Tools]
+[Environment.Tools]
 Type=AddToPath
 Target=tools
 Condition=AddTools && Scope == 'CurrentUser'
@@ -119,6 +119,7 @@ Use `Grid`, `StackPanel`, `Border`, `Canvas`, `WrapPanel`, `DockPanel` or `Scrol
 General controls include `Image`, `Text`, `Button`, `RadioButton`, `CheckBox`, `TextBox`, `ComboBox`, `Icon`, `Separator`, `Spacer` and `ProgressBar`. Text bindings include `ProductName`, `Version`, `Publisher`, `PageTitle`, `PageDescription`, `PageText`, `Directory`, `Operation`, `Status`, `Error` and runtime variables. Bind images to `Logo` or `Banner` or set `Source`. Installer controls include `DirectoryPicker`, `ScopeSelector`, `ComponentList`, `TaskList`, `ShortcutOptions`, `StepList`, `LanguageSelector`, `StatusText`, `ErrorText`, `LicenseViewer` and `DiskSpace`.
 
 - In `Ready`, button actions include `Next`, `Back`, `GoTo` with `Target`, `Browse`, `Toggle` bound to a runtime bool, `Install` and `Cancel`. Navigation cannot bypass a license page. Include a `LicenseViewer` there.
+- On a layout 2 `Type=License` page, set `LicenseFile=../../LICENSE`. Optionally add localized sources such as `LicenseFile.ja-JP`. Use a nonempty UTF-8 document up to 4 MiB. The package embeds it as literal text. Choose either a file or inline agreement text. A change to the displayed agreement requires fresh consent.
 - Provide `Cancel` while `Installing`, `ErrorText`, `Retry` and `Cancel` when `Failed`, and `Finish` when `Finished`. Required actions must remain reachable without dynamic conditions. Optional `Progress` and `Finish` pages host progress and errors or completion. Otherwise the initiating page switches states in place.
 - Drafts can have incomplete flows. Interactive preview, `validate` including `--syntax-only`, and `build` check navigation.
 
@@ -159,7 +160,11 @@ Y=0
 
 | Section | Fields and behavior |
 | --- | --- |
-| `[Shortcuts.Id]` | `Location=Desktop` or `Location=StartMenu`, a relative `Name` without `.lnk`, `Target` and optional `Arguments`. The target must belong to this package, including `Uninstall.exe`. Explicit shortcuts replace the generated set. |
+| `[Shortcuts.Id]` | `Location=Desktop` or `Location=StartMenu`, a relative `Name` without `.lnk`, `Target` and optional `Arguments`. The target must belong to this package, including `Uninstall.exe`. Explicit shortcuts replace the generated set. Use `WorkingDirectory` for a packaged folder, `.` for the installation root, or omit it for the target's parent. `Icon` accepts a packaged ICO, EXE or DLL. `IconIndex` is a nonnegative integer and defaults to 0. |
+| `[Environment.Id]` | `Type=AddToPath` adds the packaged `Target` directory to PATH in the selected scope, defaulting to the install root. The full directory path cannot contain `;` or `%`. IDs share a namespace with `Actions`. Use `Condition=Task.AddToPath` with a matching task for `/AddToPath` and `/NoAddToPath`. |
+| `[FileAssociations.Id]` | `Extension=.project` adds the packaged `Target` EXE (default entry point) to Open with and preserves the user's default. The installation folder and handler path cannot contain `%`. `Name`, `Icon` and `IconIndex` are optional. Environment entries and both kinds of handler support `Condition` and `Component`. |
+| `[UrlProtocols.Id]` | Specify a custom `Scheme` without the colon. Use the same `Target`, `Name`, `Icon` and `IconIndex` as for file associations. |
+| `[Prerequisites.Id]` | `Source` points to an offline EXE or MSI. `Name` is optional. Detection runs in declaration order, independent of components and tasks. |
 | `[Registry.Id]` | `Key=Software\Vendor\Product`, `Name`, `Type=String` or `Type=DWord` and `Value`. Scope selects HKCU or HKLM. The uninstall registration is managed separately. Registry values and shortcut arguments support `{app}` and `{scope}`. |
 | `[Actions.Id]` | `Type=AddToPath` adds a packaged directory from `Target`, default `.`. `Type=Launch` selects a packaged executable, default entry point, with optional `Arguments` for the finish page. |
 | `[Upgrade]` | `Legacy=None` or `Legacy=NSIS`, `RegistryId` for the existing uninstall key and `AllowDowngrade=false`. Enable migration only for a matching product. |
@@ -167,7 +172,58 @@ Y=0
 | `[Output]` | `FileName` is a single `.exe` filename. `CompressionLevel` ranges from 0 to 9 and defaults to 5. |
 | `[Signing]` | Optional `Thumbprint` is a 40-digit certificate identifier. Set an RFC 3161 `TimestampUrl` with it. Fallbacks are `NANO_SIGN_THUMBPRINT` and `NANO_TIMESTAMP_URL`. `KeyEnvironment` names the environment variable pointing to a P-256 private PEM outside the payload. The default is `NANO_SIGN_KEY`. Detached signing requires a `Tag` and produces `.sig.json` alongside the installer. |
 
-For a real integration see [AegiNext](../examples/AegiNext.nsiw). Its icon and logo paths assume the project is in AegiNext's `scripts/publish` folder. When building the example elsewhere, override `Payload`, `Icon` and `Logo`. [Danmu Neo](../examples/DanmuNeo.nsiw) and [Danmu Panel](../examples/DanmuPanel.nsiw) assume the corresponding product's `Packaging/Windows` folder. [Nano Installer](../examples/NanoInstaller.nsiw) shows an optional PATH task.
+The [AegiNext example](../examples/AegiNext.nsiw) reads artwork and the GPLv3 agreement from a sibling `aegi-next` checkout. Override `Payload`, `Icon`, `Logo` and `License` with `--define` as needed. [Danmu Neo](../examples/DanmuNeo.nsiw) and [Danmu Panel](../examples/DanmuPanel.nsiw) assume the corresponding product's `Packaging/Windows` folder. [Nano Installer](../examples/NanoInstaller.nsiw) shows an optional PATH task.
+
+## Windows integration
+
+This fragment assumes a packaged `Demo.exe` and a separate `redist/runtime.exe` on the build machine. Selecting the task or passing `/Task=Tools` enables the variable and handler. The prerequisite runs its own detection.
+
+```ini
+[Environment.Home]
+Type=SetVariable
+Name=DEMO_HOME
+Value={app}
+Condition=Task.Tools
+
+[UrlProtocols.Project]
+Scheme=demo-project
+Name=Demo Project
+Target=Demo.exe
+Condition=Task.Tools
+
+[Tasks.Tools]
+Name=Enable project integration
+Selected=false
+
+[Prerequisites.Runtime]
+Name=Example Runtime
+Source=redist/runtime.exe
+Arguments=/quiet /norestart
+RequireAdmin=true
+DetectHive=HKLM
+DetectKey=Software\Example\Runtime
+DetectValue=Version
+MinVersion=2.4.0
+```
+
+### Named environment variables and upgrades
+
+`Type=SetVariable` follows the installation scope. Names start with an ASCII letter or underscore and may also contain digits. Use `AddToPath` for PATH. A single-line `Value` supports `{app}` and `{scope}`. Nano writes a literal string and leaves `%NAME%` unexpanded. Keep secrets out of the project, variable declarations and command arguments.
+
+- On first selection, a matching value stays unowned. Interactive setup asks before replacing a different value and defaults to keeping it. `/S` and `--upgrade` default to `/OnConflict=Keep`. Use `/OnConflict=Overwrite` to save and replace the original value and type, or `/OnConflict=Fail` to abort on conflict.
+- Upgrades update only unchanged values owned by this product. They preserve edits, deletions and previously unowned values. Deselecting the task or uninstalling restores an unchanged variable to its original state, deleting it if previously absent. The conflict policy applies to the current invocation only.
+
+### URL protocols
+
+Use 2–255 characters for `Scheme`. Start with an ASCII letter and continue with ASCII letters, digits, `+`, `-` or `.`. A trailing dot is invalid. Setup registers lowercase names and refuses reserved names and existing handlers. The command is fixed to `"application path" "%1"`. The receiving application must validate incoming URIs and arguments. Only declare protocols the application can parse.
+
+### Offline prerequisites
+
+Each installer occupies a separate compressed section. Keep installers outside `[Files]` sources to avoid packaging them twice. Studio lists prerequisites during preview without running them. The `inspect` and `build` JSON report compressed size as `prerequisiteBytes`.
+
+- Omitting detection runs the prerequisite on every installation and upgrade. `DetectKey` is a relative key under `Software\`. `DetectHive` defaults to `HKLM` and also accepts `HKCU`. Both use the 64-bit registry view. A key alone checks for existence. `DetectValue` checks for a named value. `MinVersion` compares a string value as two to four numeric parts with missing parts padded with zero. A satisfied check skips execution.
+- EXE installers receive only the packaged `Arguments`. Use the vendor's unattended options. MSI runs through system `msiexec.exe /i <file> /qn /norestart` with no additional arguments. `RequireAdmin` defaults to false. Enabling it requests elevation when needed even during per-user setup. The elevated process reopens the package and extracts and verifies the declared item.
+- Exit codes 0 and 3010 permit setup to continue. Successful product installation returns 3010 if any prerequisite requested a restart. Nano never initiates a restart. Other codes and denied elevation stop setup before product installation. Cancellation waits for a running installer to exit. Rollback and uninstall leave shared prerequisites installed.
 
 ## Optional uninstall cleanup
 
@@ -188,4 +244,4 @@ Condition=Uninstall.Cleanup
 
 Installation evaluates the conditions with effective choices and hypothetical consent to select eligible actions for the hashed receipt. All eligible actions share one initially unchecked checkbox. The original, unelevated process performs cleanup only after explicit consent and successful removal of the last installation, with no pending installation to recover. Silent uninstall, upgrades, recovery, cancellation, direct elevation and removal failures preserve data. Cleanup failures produce a separate warning.
 
-Rebuild the CLI and Windows templates together. Layout and protocol remain at 2. Template manifests must declare both `expressions` and `uninstallActions` capabilities.
+Rebuild the CLI and Windows templates together. Layout and protocol remain at 2. Template manifests must declare `expressions`, `uninstallActions`, `windowsIntegration`, `licenseFiles`, `environmentVariables`, `urlProtocols` and `prerequisites`.

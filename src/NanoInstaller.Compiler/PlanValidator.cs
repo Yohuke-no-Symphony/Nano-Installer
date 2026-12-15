@@ -15,7 +15,7 @@ internal sealed partial class PlanValidator(ScriptDocument script, InstallPlan p
         ["Task.DesktopShortcut"] = "false", ["Task.StartMenuShortcut"] = "true", ["LaunchApplication"] = "false"
     };
 
-    internal void Check(bool design)
+    internal void Check(bool design, List<PlanItem> environment)
     {
         CheckProduct();
         CheckBuild();
@@ -38,6 +38,9 @@ internal sealed partial class PlanValidator(ScriptDocument script, InstallPlan p
         CheckConditions("Files", plan.Files);
         CheckConditions("Directories", plan.Directories);
         CheckConditions("Shortcuts", plan.Shortcuts);
+        CheckConditions("Environment", environment);
+        CheckConditions("FileAssociations", plan.FileAssociations);
+        CheckConditions("UrlProtocols", plan.UrlProtocols);
         CheckConditions("Registry", plan.Registry);
         CheckConditions("Actions", plan.Actions);
         CheckConditions("UninstallActions", plan.UninstallActions);
@@ -50,6 +53,7 @@ internal sealed partial class PlanValidator(ScriptDocument script, InstallPlan p
         }
         CheckPresentation(design);
         CheckOperations();
+        CheckIntegration(environment);
     }
 
     private void CheckConditions(string group, List<PlanItem> items)
@@ -292,6 +296,11 @@ internal sealed partial class PlanValidator(ScriptDocument script, InstallPlan p
                 throw script.Error(section, "Name", new("Diagnostic.ShortcutName", "Shortcut names must be unique and omit .lnk."));
             }
             PathValue(section, "Target", item.Get("Target", plan.Get("EntryPoint")));
+            CheckIcon(section, item);
+            if (item.Get("WorkingDirectory", ".") != ".")
+            {
+                PathValue(section, "WorkingDirectory", item.Get("WorkingDirectory"));
+            }
         }
         foreach (var item in plan.Registry)
         {

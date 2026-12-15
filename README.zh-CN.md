@@ -4,7 +4,7 @@
 
 [English](README.md) · [DSL 参考](docs/dsl.zh-CN.md) · [签名与更新协议](docs/updates.md) · [Windows 验收](docs/windows.md) · [测量记录](docs/validation.md)
 
-Nano Installer 把应用发布目录和一份 `.nsiw` 项目编译为 Windows x64 离线安装包。Studio 可以编辑配置、拖拽控件、预览向导和修改源码，CLI 用同一套编译器执行自动化构建。产品自行配置图标、页面、语言、组件、快捷方式、注册表和升级规则。
+Nano Installer 把应用发布目录和一份 `.nsiw` 项目编译为 Windows x64 离线安装包。Studio 可以编辑配置、拖拽控件、预览向导和修改源码，CLI 用同一套编译器执行自动化构建。产品自行配置图标、页面、语言、组件、快捷方式、注册表和升级规则。可选的 [Windows 集成](docs/dsl.zh-CN.md#windows-集成) 支持 PATH、命名环境变量、文件关联、URL 协议和离线前置依赖。
 
 **当前状态**　macOS 预览版包含 Studio 和 CLI。制作可安装的 Windows 包还需从 Windows 构建机导入本地 Native AOT 模板。Windows 实机验收和额外开销 20 MiB 的目标仍待验证，详见[测量记录](docs/validation.md)。
 
@@ -88,8 +88,8 @@ Windows Bootstrap 和独立卸载器采用 Native AOT。启动时只解压 Avalo
 
 ## 产品配置
 
-- [AegiNext](examples/AegiNext.nsiw) 要求桌面、导出、CLI 和 MCP 四个程序齐全。正式脚本在产品仓库的 `scripts/publish/`。
+- [AegiNext](examples/AegiNext.nsiw) 要求桌面、导出、CLI 和 MCP 四个程序齐全。正式脚本在产品仓库的 `scripts/publish/`。使用 `publish.ps1 -CreateInstaller -Installer nano` 打包，支持 GPLv3 协议页和可选的 PATH、工程文件关联。
 - [Danmu Neo](examples/DanmuNeo.nsiw) 与 [Danmu Panel](examples/DanmuPanel.nsiw) 提供独立示例。外部仓库用 `--define` 指定 `Payload` 和 `Icon` 的绝对路径。两个产品原发布脚本保持不变。
-- [Nano Installer 旧示例](examples/NanoInstaller.nsiw) 用于测试布局 1 和 PATH 任务。正式 Windows 工具套件由 NSIS 安装。AegiNext 等产品仍由 Nano CLI 打包。
+- [Nano Installer 旧示例](examples/NanoInstaller.nsiw) 用于测试布局 1 和 PATH 任务。正式 Windows 工具套件由 NSIS 安装。
 
 [图标源文件](assets/NanoInstaller.Source.png) 使用项目方提供的 Debumori 作为设计元素，保留了[生成说明](assets/NanoInstaller.prompt.txt)和[导出脚本](scripts/export-icons.ps1)。生成的产品包使用各自品牌资源。

@@ -89,7 +89,7 @@ pwsh -NoProfile -File ./publish.ps1 -Templates ./artifacts/transfer/win-x64 -Cre
 pwsh -NoProfile -File ./publish.ps1 -Preview
 ```
 
-如需单独传递正式模板，在 Windows 运行 `publish.ps1 -TemplatesOnly -Tag <发布标签>`。模板目录须保留 `Bootstrap.exe`、`Uninstall.exe`、`runtime/` 和 `template.json`。清单声明协议 2、产品显示版本及文件摘要，`capabilities` 必须包含 `expressions` 和 `uninstallActions`。更新 DSL 后须重新生成 CLI 和 Windows 模板，即使版本号相同也不能沿用旧模板。套件中的 CLI 通过 `--version --json` 报告版本、协议 2、布局版本 1 与 2 及 `templateReady`。预览包应报告模板不可用，完整包必须通过模板校验。开发版和正式版模板不能混用。
+如需单独传递正式模板，在 Windows 运行 `publish.ps1 -TemplatesOnly -Tag <发布标签>`。模板目录须保留 `Bootstrap.exe`、`Uninstall.exe`、`runtime/` 和 `template.json`。清单声明协议 2、产品显示版本及文件摘要，`capabilities` 必须包含 `expressions`、`uninstallActions`、`windowsIntegration`、`licenseFiles`、`environmentVariables`、`urlProtocols` 和 `prerequisites`。更新 DSL 后须重新生成 CLI 和 Windows 模板，即使版本号相同也不能沿用旧模板。套件中的 CLI 通过 `--version --json` 报告版本、协议 2、布局版本 1 与 2 及 `templateReady`。预览包应报告模板不可用，完整包必须通过模板校验。开发版和正式版模板不能混用。
 
 ## Windows 安装与卸载
 

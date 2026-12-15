@@ -9,6 +9,13 @@ public sealed class InstallationEngine(IInstallationPlatform platform)
 {
     private static readonly StringComparer Comparer = StringComparer.OrdinalIgnoreCase;
 
+    /// <summary>Checks selected files and integration targets before running external prerequisites.</summary>
+    public static void ValidateSelection(InstallPlan plan, IReadOnlyList<PackageFile> files, InstallOptions options)
+    {
+        var root = InstallPaths.Root(options.Directory);
+        InstallSelection.Resolve(plan, files, options with { Directory = root });
+    }
+
     /// <summary>Stages and verifies the entire package before replacing owned files.</summary>
     public InstallRecord Install(InstallPlan plan, IReadOnlyList<PackageFile> files, InstallOptions options, ExtractFiles extract,
         IProgress<InstallProgress>? progress = null, CancellationToken cancellationToken = default)

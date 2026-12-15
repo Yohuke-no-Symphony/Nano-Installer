@@ -23,4 +23,12 @@ public sealed record InstallRecord(
     public PlanItem[] UninstallActions { get; init; } = [];
     public string Directory => Options.Directory;
     public bool AllUsers => Options.AllUsers;
+
+    /// <summary>Finds the first selected launch action, taking its executable and arguments from the package.</summary>
+    public PlanItem? ResolveLaunch(InstallPlan plan)
+    {
+        static bool IsLaunch(PlanItem item) => item.Get("Type").Equals("Launch", StringComparison.OrdinalIgnoreCase);
+        var selected = Actions.Where(IsLaunch).Select(item => item.Id).ToHashSet(StringComparer.Ordinal);
+        return plan.Actions.FirstOrDefault(item => IsLaunch(item) && selected.Contains(item.Id));
+    }
 }

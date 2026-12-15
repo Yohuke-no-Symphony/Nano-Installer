@@ -4,6 +4,32 @@ namespace NanoInstaller.Engine.Tests;
 
 public sealed class SelectionTests
 {
+    /// <summary>A selected handler must never activate a disabled launch action with the same identifier.</summary>
+    [Fact]
+    public void LaunchRequiresASelectedLaunchAndUsesOnlyPackageArguments()
+    {
+        var plan = new InstallPlan
+        {
+            Setup = new() { ["Id"] = "Example", ["Name"] = "Example", ["EntryPoint"] = "App.exe" },
+            Actions = [new("App", new()
+            {
+                ["Type"] = "Launch", ["Target"] = "Tool.exe", ["Arguments"] = "--welcome",
+                ["Condition"] = "Task.DesktopShortcut"
+            })],
+            FileAssociations = [new("App", new() { ["Extension"] = ".project" })]
+        };
+        PackageFile[] files = [new("App.exe", 1, ""), new("Tool.exe", 1, ""), new("Uninstall.exe", 1, "")];
+        var disabled = InstallSelection.Resolve(plan, files, new("Example", false, false));
+        Assert.Equal("FileAssociation", Assert.Single(disabled.Actions).Get("Type"));
+        Assert.Null(disabled.ResolveLaunch(plan));
+        var enabled = InstallSelection.Resolve(plan, files, new("Example", false, true));
+        var altered = enabled with
+        {
+            Actions = [new("App", new() { ["Type"] = "Launch", ["Target"] = "Other.exe", ["Arguments"] = "--other" })]
+        };
+        Assert.Same(plan.Actions[0], altered.ResolveLaunch(plan));
+    }
+
     [Fact]
     public void ResolvesRequiredComponentsAndConditionalTasks()
     {

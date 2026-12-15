@@ -28,7 +28,7 @@ internal sealed class LayoutTemplateStore(string directory)
         var stage = Directory.CreateDirectory(Path.Combine(directory, "." + Guid.NewGuid().ToString("N")));
         try
         {
-            CopyImages(layout, Path.Combine(stage.FullName, "branding"));
+            CopyResources(layout, Path.Combine(stage.FullName, "branding"));
             File.WriteAllText(Path.Combine(stage.FullName, FILE_NAME), document.ToString());
             Directory.Move(stage.FullName, target);
             return Path.Combine(target, FILE_NAME);
@@ -42,7 +42,7 @@ internal sealed class LayoutTemplateStore(string directory)
         }
     }
 
-    internal static void CopyImages(BuildInput layout, string assets)
+    internal static void CopyResources(BuildInput layout, string assets)
     {
         if (layout.Resources.Count == 0)
         {
@@ -88,14 +88,15 @@ internal sealed class LayoutTemplateStore(string directory)
             builder.Append('[').Append(section).AppendLine("]");
             foreach (var (key, value) in fields)
             {
-                var image = key.ToUpperInvariant() switch
+                var resource = key.ToUpperInvariant() switch
                 {
+                    _ when LicenseDocument.IsSource(key) => section.StartsWith("Pages.", StringComparison.Ordinal),
                     "BANNER" or "LOGO" => section == "Theme",
                     "ICON" => section == "Window",
                     "SOURCE" => section.StartsWith("Controls.", StringComparison.Ordinal),
                     _ => false
                 };
-                var text = image && value.StartsWith("branding/", StringComparison.Ordinal)
+                var text = resource && value.StartsWith("branding/", StringComparison.Ordinal)
                     ? assetFolder + "/" + Path.GetFileName(value) : value;
                 builder.Append(key).Append('=').AppendLine(ScriptDocument.Encode(text));
             }

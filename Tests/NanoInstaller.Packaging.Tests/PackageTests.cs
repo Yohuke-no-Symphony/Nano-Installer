@@ -151,14 +151,14 @@ public sealed class PackageTests : IDisposable
         foreach (var name in new[] { "Bootstrap.exe", "Uninstall.exe", "runtime/NanoInstaller.Setup.exe" })
         {
             var path = Path.Combine(template, name);
-            new TemplateImage().Write(path);
+            TemplateImage.WriteBrandedTemplate(path);
             files.Add(name, Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path))));
         }
         File.WriteAllText(Path.Combine(template, "template.json"), System.Text.Json.JsonSerializer.Serialize(new
         {
             version = TemplateCatalog.VERSION,
             protocol = TemplateCatalog.PROTOCOL,
-            capabilities = new[] { "expressions", "uninstallActions" },
+            capabilities = new[] { "expressions", "uninstallActions", "windowsIntegration", "licenseFiles", "environmentVariables", "urlProtocols", "prerequisites" },
             files
         }));
         var app = Path.Combine(root, "App.exe");
@@ -177,14 +177,22 @@ public sealed class PackageTests : IDisposable
             Output = { ["FileName"] = "Example-Setup.exe" }
         };
         var icon = Path.Combine(AppContext.BaseDirectory, "NanoInstaller.ico");
-        var input = new BuildInput(plan, [new(app, "App.exe")], icon);
+        plan.Prerequisites.Add(new("Runtime", new() { ["Source"] = "0000.exe" }));
+        var input = new BuildInput(plan, [new(app, "App.exe")], icon)
+        {
+            Prerequisites = [new(app, "0000.exe")]
+        };
         var setup = PackageBuilder.Build(input, root, template);
         TemplateCatalog.Validate(template);
         using var package = PackageReader.Open(setup);
         package.Verify();
+        Assert.Equal("0000.exe", Assert.Single(package.Prerequisites).Path);
+        Assert.DoesNotContain(package.Files, file => file.Path == "0000.exe");
         var output = Path.Combine(root, "installed");
         package.ExtractPayload(output);
-        foreach (var exe in new[] { setup, Path.Combine(output, "Uninstall.exe") })
+        var runtime = Path.Combine(root, "runtime");
+        package.ExtractRuntime(runtime);
+        foreach (var exe in new[] { setup, Path.Combine(output, "Uninstall.exe"), Path.Combine(runtime, TemplateCatalog.SETUP) })
         {
             var info = System.Diagnostics.FileVersionInfo.GetVersionInfo(exe);
             if (OperatingSystem.IsWindows())
@@ -194,7 +202,7 @@ public sealed class PackageTests : IDisposable
             }
             var image = File.ReadAllBytes(exe);
             Assert.True(image.AsSpan().IndexOf(System.Text.Encoding.Unicode.GetBytes("示例")) >= 0);
-            Assert.True(image.AsSpan().IndexOf(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }) >= 0);
+            TemplateImage.AssertIcon(exe, icon);
         }
         Assert.Throws<IOException>(() => PackageBuilder.Build(input, root, template));
         File.AppendAllText(Path.Combine(template, "Uninstall.exe"), "changed");

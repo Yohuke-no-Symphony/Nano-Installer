@@ -25,8 +25,11 @@ public sealed record InstallPlan
     public List<PlanItem> Components { get; init; } = [];
     public List<PlanItem> Tasks { get; init; } = [];
     public List<PlanItem> Shortcuts { get; init; } = [];
+    public List<PlanItem> FileAssociations { get; set; } = [];
+    public List<PlanItem> UrlProtocols { get; set; } = [];
     public List<PlanItem> Registry { get; init; } = [];
     public List<PlanItem> Actions { get; init; } = [];
+    public List<PlanItem> Prerequisites { get; set; } = [];
     public List<PlanItem> Files { get; init; } = [];
     public List<PlanItem> Directories { get; init; } = [];
 

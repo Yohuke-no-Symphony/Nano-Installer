@@ -12,6 +12,7 @@ internal sealed record WizardLabels(string Code)
     public string Welcome => Pick("Welcome", "欢迎", "ようこそ");
     public string Options => Pick("Installation options", "安装选项", "インストール設定");
     public string License => Pick("License agreement", "许可协议", "使用許諾契約");
+    public string LicenseUnavailable => Pick("Unable to read the license agreement.", "无法读取许可协议。", "使用許諾契約を読み込めません。");
     public string Accept => Pick("I accept the license agreement", "我接受许可协议", "使用許諾契約に同意する");
     public string Summary => Pick("Review", "确认安装", "確認");
     public string Progress => Pick("Installing", "正在安装", "インストール中");

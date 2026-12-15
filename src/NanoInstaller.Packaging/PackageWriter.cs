@@ -8,7 +8,7 @@ namespace NanoInstaller.Packaging;
 internal static class PackageWriter
 {
     internal static void Write(Stream stream, InstallPlan plan, List<PayloadSource> runtime, List<PayloadSource> payload,
-        int level, CancellationToken token)
+        int level, CancellationToken token, List<PayloadSource>? prerequisites = null)
     {
         var raw = ArrayPool<byte>.Shared.Rent(LzmaBlock.CAPACITY);
         var packed = ArrayPool<byte>.Shared.Rent(LzmaBlock.ENCODED_LIMIT);
@@ -17,13 +17,24 @@ internal static class PackageWriter
         {
             var start = stream.Position;
             var shell = WriteSection(runtime);
+            List<PrerequisiteEntry> installers = [];
+            foreach (var source in prerequisites ?? [])
+            {
+                var position = stream.Position;
+                var installer = WriteSection([source]).Single();
+                installers.Add(new(position, installer));
+            }
             var offset = stream.Position;
             PackagePaths.CheckEntries(payload.Select(file => file.TargetPath));
             var groups = payload.ToLookup(file => file.TargetPath.Equals("Uninstall.exe", StringComparison.OrdinalIgnoreCase));
             var files = WriteSection([.. groups[false]]);
             var applicationEnd = stream.Position;
             files.AddRange(WriteSection([.. groups[true]]));
-            var index = new PackageIndex(plan, start, offset, applicationEnd, stream.Position, shell, files);
+            var index = new PackageIndex(plan, start, offset, applicationEnd, stream.Position, shell, files)
+            {
+                Prerequisites = installers
+            };
+            index.ValidatePrerequisites();
             var bytes = JsonSerializer.SerializeToUtf8Bytes(index, PackageJson.Default.PackageIndex);
             if (bytes.Length > PackageReader.INDEX_LIMIT)
             {

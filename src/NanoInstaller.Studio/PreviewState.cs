@@ -1,3 +1,4 @@
+using NanoInstaller.Core;
 using NanoInstaller.Engine;
 
 namespace NanoInstaller.Studio;
@@ -9,8 +10,12 @@ internal sealed class PreviewState
     private readonly Dictionary<string, string> shortcuts = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> registry = new(StringComparer.OrdinalIgnoreCase);
 
-    internal PreviewState(InstallRecord record, CancellationToken token)
+    private readonly string[] prerequisites;
+
+    internal PreviewState(InstallRecord record, IReadOnlyList<PlanItem> dependencies, CancellationToken token)
     {
+        prerequisites = [.. dependencies.Select(item =>
+            (item.Get("Name") is { Length: > 0 } name ? name : item.Id) + "  ·  " + item.Get("Source"))];
         var root = record.Directory.TrimEnd('\\', '/');
         var hive = record.AllUsers ? "HKLM" : "HKCU";
         string Child(string relative) => root + "\\" + InstallPaths.Relative(relative).Replace('/', '\\');
@@ -51,12 +56,21 @@ internal sealed class PreviewState
             var path = InstallPaths.Relative(item.Get("Key")).Replace('/', '\\');
             registry.Add($"{hive}\\{path}\\{item.Get("Name")}", Expand(item.Get("Value")));
         }
+        foreach (var (path, name, value) in FileAssociationRegistration.Entries(record))
+        {
+            registry.Add($"{hive}\\{path}\\{name}", value);
+        }
         var additions = record.Actions.Where(action => action.Get("Type") == "AddToPath")
             .Select(action => action.Get("Target", ".") is var target && target != "." ? Child(target) : root)
             .Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+        var environment = record.AllUsers ? @"SYSTEM\CurrentControlSet\Control\Session Manager\Environment" : "Environment";
+        foreach (var item in record.Actions.Where(action => action.Get("Type") == "SetVariable"))
+        {
+            var value = EnvironmentVariableRules.Expand(item.Get("Value"), root, record.Options.Scope);
+            registry.Add($"{hive}\\{environment}\\{item.Get("Name")}", value);
+        }
         if (additions.Length > 0)
         {
-            var environment = record.AllUsers ? @"SYSTEM\CurrentControlSet\Control\Session Manager\Environment" : "Environment";
             registry[$"{hive}\\{environment}\\Path"] = "%PATH%;" + string.Join(';', additions);
         }
     }
@@ -73,6 +87,10 @@ internal sealed class PreviewState
     {
         var count = FileCount;
         yield return new("", Message: labels => Summary(labels, scanned, count));
+        foreach (var prerequisite in prerequisites)
+        {
+            yield return new(prerequisite, "Group.Prerequisites");
+        }
         foreach (var (key, value) in shortcuts)
         {
             yield return new($"{key}  →  {value}", "Preview.Shortcut");

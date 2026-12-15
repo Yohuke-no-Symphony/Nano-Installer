@@ -41,13 +41,14 @@ public static class ProjectCompiler
         var plan = new InstallPlan { SchemaVersion = script.Find("Layout") == null ? 1 : LayoutVocabulary.VERSION };
         var variables = new ProjectVariables(script, defines);
         variables.Bind(plan);
+        var environment = new List<PlanItem>();
         foreach (var section in script.Sections)
         {
             if (section.Equals("Variables", StringComparison.OrdinalIgnoreCase))
             {
                 continue;
             }
-            var fields = ProjectSchema.AddSection(script, section, plan);
+            var fields = ProjectSchema.AddSection(script, section, plan, environment);
             foreach (var (key, value) in script.GetValues(section))
             {
                 var expanded = variables.Expand(value, section, key);
@@ -61,9 +62,10 @@ public static class ProjectCompiler
             }
         }
         var references = layoutOnly ? new HashSet<string>(StringComparer.OrdinalIgnoreCase) : null;
-        new PlanValidator(script, plan, variables, references).Check(design);
+        new PlanValidator(script, plan, variables, references).Check(design, environment);
         var scanner = new PayloadScanner(script, plan, Path.GetFullPath(baseDirectory));
-        var input = scanner.Build(scanFiles);
+        var input = scanner.Build(scanFiles, environment);
+        plan.Actions.AddRange(environment);
         if (references == null)
         {
             return input;
@@ -79,6 +81,6 @@ public static class ProjectCompiler
         }
         plan.Uninstall.Clear();
         plan.UninstallActions.Clear();
-        return input with { Resources = scanner.CollectImages() };
+        return input with { Resources = scanner.CollectResources() };
     }
 }

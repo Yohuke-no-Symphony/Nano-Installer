@@ -8,8 +8,9 @@ namespace NanoInstaller.Setup;
 
 internal sealed class SetupWorkflow(string installer, PackageReader reader, InstallCommand command)
 {
-    private readonly WindowsInstallationPlatform platform = new();
+    private readonly WindowsInstallationPlatform platform = new(command.OnConflict);
     private InstallPlan Plan => reader.Plan;
+    internal bool RestartRequired { get; private set; }
     internal bool IsUpgrade { get; private set; }
 
     internal InstallOptions Defaults()
@@ -63,6 +64,10 @@ internal sealed class SetupWorkflow(string installer, PackageReader reader, Inst
         {
             throw new InvalidDataException("Upgrade requires one registered installation matching the caller's executable and scope.");
         }
+        var options = existing.FirstOrDefault() ?? new(command.Directory ??
+            WindowsAccess.DefaultDirectory(Plan.Get("DirectoryName", Plan.Get("Name")), preferred),
+            preferred, bool.Parse(Plan.Get("DesktopShortcut", "false")), bool.Parse(Plan.Get("StartMenuShortcut", "true")));
+        var defaults = command.ResolveOptions(Plan, options);
         if (process != null)
         {
             _ = process.SafeHandle;
@@ -77,30 +82,35 @@ internal sealed class SetupWorkflow(string installer, PackageReader reader, Inst
             }
         }
         IsUpgrade = existing.Count > 0;
-        var options = existing.FirstOrDefault() ?? new(command.Directory ??
-            WindowsAccess.DefaultDirectory(Plan.Get("DirectoryName", Plan.Get("Name")), preferred),
-            preferred, bool.Parse(Plan.Get("DesktopShortcut", "false")), bool.Parse(Plan.Get("StartMenuShortcut", "true")));
-        return options with
-        {
-            Language = Plan.ResolveLanguage(options.Language),
-            DesktopShortcut = command.DesktopShortcut ?? options.DesktopShortcut,
-            LaunchApplication = command.Relaunch || !command.Silent && !command.Upgrade && bool.Parse(Plan.Get("LaunchApplication", "true"))
-        };
+        return defaults;
     }
 
     internal InstallRecord Install(InstallOptions options, IProgress<InstallProgress>? progress = null, CancellationToken token = default)
     {
-        if (options.AllUsers && !WindowsAccess.IsAdministrator)
+        var elevate = options.AllUsers && !WindowsAccess.IsAdministrator;
+        if (reader.Prerequisites.Count > 0)
         {
-            return ElevatedInstall.Run(installer, options, progress, token);
+            token.ThrowIfCancellationRequested();
+            InstallationEngine.ValidateSelection(Plan, reader.Files, options);
+            if (!elevate)
+            {
+                platform.Validate(InstallPaths.Root(options.Directory), options.AllUsers);
+            }
+            RestartRequired |= WindowsPrerequisites.Run(reader,
+                id => ElevatedInstall.RunPrerequisite(installer, id, token), token,
+                name => progress?.Report(new(0, "Prerequisite", name)));
+            token.ThrowIfCancellationRequested();
+        }
+        if (elevate)
+        {
+            return ElevatedInstall.Run(installer, options, command.OnConflict, progress, token);
         }
         return new InstallationEngine(platform).Install(Plan, reader.Files, options, reader.ExtractPayload, progress, token);
     }
 
     internal void Launch(InstallRecord record, bool relaunch)
     {
-        var action = relaunch ? null : Plan.Actions.FirstOrDefault(item =>
-            item.Get("Type").Equals("Launch", StringComparison.OrdinalIgnoreCase) && record.Actions.Any(active => active.Id == item.Id));
+        var action = relaunch ? null : record.ResolveLaunch(Plan);
         var entry = action?.Get("Target", Plan.Get("EntryPoint")) ?? Plan.Get("EntryPoint");
         if (record.Id != Plan.Get("Id") || !reader.Files.Any(file => file.Path.Equals(entry.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase)))
         {

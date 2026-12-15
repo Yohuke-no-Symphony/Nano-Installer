@@ -119,6 +119,45 @@ public sealed class QuickStartTests : IDisposable
         Assert.Equal(new byte[] { 1, 2, 3 }, await File.ReadAllBytesAsync(Path.Combine(root.FullName, copy.Theme["Logo"]), token));
     }
 
+    /// <summary>Both license sources must travel with the template and its derived project.</summary>
+    [Fact]
+    public async Task ReusedTemplateRetainsLocalizedAgreements()
+    {
+        var token = TestContext.Current.CancellationToken;
+        var quick = ScriptDocument.Parse(await File.ReadAllTextAsync(ProjectTemplates.Resolve("Quick"), token));
+        quick.Set("Layout", "StartPage", "Terms");
+        var source = quick.ToString() + """
+
+            [Pages.Terms]
+            Type=License
+            Order=5
+            LicenseFile=LICENSE
+            LicenseFile.zh-CN=local.txt
+
+            [Controls.Agreement]
+            Type=LicenseViewer
+            Page=Terms
+
+            [Controls.Proceed]
+            Type=Button
+            Scope=Shared
+            Parent=Footer
+            OnPage=Terms
+            Action=Next
+            """;
+        var original = root.CreateSubdirectory("original");
+        await File.WriteAllTextAsync(Path.Combine(original.FullName, "LICENSE"), LicenseFixture.TEXT, token);
+        await File.WriteAllTextAsync(Path.Combine(original.FullName, "local.txt"), "许可原文", token);
+        var saved = new LayoutTemplateStore(Library).Save("Terms", source, original.FullName);
+        original.Delete(true);
+        var template = new StudioTemplate("Terms", saved, "en-US", Personal: true);
+        var project = await new NewProjectRequest("Other", "NewId", "Other.exe", root.FullName, Template: template).CreateAsync();
+        Directory.Delete(Library, true);
+        var terms = ProjectCompiler.Compile(project, scanFiles: false).Plan.Pages.Single(page => page.Id == "Terms");
+        Assert.Equal(LicenseFixture.TEXT, await File.ReadAllTextAsync(Path.Combine(root.FullName, terms.Get("LicenseFile")), token));
+        Assert.Equal("许可原文", await File.ReadAllTextAsync(Path.Combine(root.FullName, terms.Get("LicenseFile.zh-CN")), token));
+    }
+
     /// <summary>Opening a legacy document never rewrites it, and conversion is a single undo step.</summary>
     [Fact]
     public void UpgradeIsOptInAndUndoable()

@@ -4,7 +4,7 @@
 
 [简体中文](README.zh-CN.md) · [DSL reference](docs/dsl.md) · [Signing and updates](docs/updates.md) · [Windows acceptance](docs/windows.md) · [Build measurements](docs/validation.md)
 
-Nano Installer turns an application directory and a versioned `.nsiw` project into an offline Windows x64 setup. Edit the same project in Studio or in Git. The command-line tool and Studio use one compiler. A product can provide its own icon, pages, translations, components, shortcuts, registry entries and upgrade rules.
+Nano Installer turns an application directory and a versioned `.nsiw` project into an offline Windows x64 setup. Edit the same project in Studio or in Git. The command-line tool and Studio use one compiler. A product can provide its own icon, pages, translations, components, shortcuts, registry entries and upgrade rules. The [Windows integration guide](docs/dsl.md#windows-integration) covers PATH, named variables, file and URL handlers, and bundled prerequisites.
 
 **Release status** — The macOS preview includes Studio and the CLI. Building real Windows installers requires a locally provisioned Windows Native AOT template. Windows lifecycle acceptance and the 20 MiB overhead target are still open. Check [the validation record](docs/validation.md) before deploying.
 
@@ -88,8 +88,8 @@ The building blocks are in `src/`. Core holds the shared plan. Dsl and Compiler 
 
 ## Product projects
 
-- [AegiNext](examples/AegiNext.nsiw) requires the desktop app, export worker, CLI and MCP host. Its official script lives in the product repository under `scripts/publish/`.
+- [AegiNext](examples/AegiNext.nsiw) requires the desktop app, export worker, CLI and MCP host. Its official script lives in the product repository under `scripts/publish/`. Use `publish.ps1 -CreateInstaller -Installer nano` for a GPLv3 page and optional PATH and project file integration.
 - [Danmu Neo](examples/DanmuNeo.nsiw) and [Danmu Panel](examples/DanmuPanel.nsiw) are independent examples. Override `Payload` and `Icon` with absolute paths for an external checkout. Their release scripts are unchanged.
-- [Nano Installer legacy sample](examples/NanoInstaller.nsiw) exercises layout 1 and the optional PATH task. NSIS installs the Windows tools. Product packages, including AegiNext, still use the Nano CLI.
+- [Nano Installer legacy sample](examples/NanoInstaller.nsiw) exercises layout 1 and the optional PATH task. NSIS installs the Windows tools.
 
 The [project artwork](assets/NanoInstaller.Source.png) uses the supplied Debumori reference. [Image generation notes](assets/NanoInstaller.prompt.txt) and [icon export script](scripts/export-icons.ps1) are included. Product packages use their own branding.

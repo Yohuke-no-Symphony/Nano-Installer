@@ -51,9 +51,17 @@ internal static class InstallSelection
         var selectedLinks = links.Where(Included)
             .Where(item => item.Get("Location").Equals("Desktop", StringComparison.OrdinalIgnoreCase)
                 ? options.DesktopShortcut : options.StartMenuShortcut).ToArray();
-        var actions = plan.Actions.Where(Included).ToArray();
+        var actions = plan.Actions.Where(Included)
+            .Concat(plan.FileAssociations.Where(Included).Select(FileAssociationRegistration.FileAction))
+            .Concat(plan.UrlProtocols.Where(Included).Select(FileAssociationRegistration.ProtocolAction)).ToArray();
+        var variableNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var item in selectedLinks.Concat(actions))
         {
+            if (EnvironmentVariableChange.IsVariable(item))
+            {
+                EnvironmentVariableChange.Validate(item, options, variableNames);
+                continue;
+            }
             if (item.Get("Type").Equals("AddToPath", StringComparison.OrdinalIgnoreCase))
             {
                 var target = item.Get("Target", ".");
@@ -66,8 +74,23 @@ internal static class InstallSelection
             {
                 throw new InvalidDataException($"Target of '{item.Id}' is not selected.");
             }
+            var working = item.Get("WorkingDirectory", ".");
+            if (working != "." && !directories.Contains(InstallPaths.Relative(working)))
+            {
+                throw new InvalidDataException($"Working directory of '{item.Id}' is not selected.");
+            }
+            if (item.Values.TryGetValue("Icon", out var icon) &&
+                (!paths.Contains(InstallPaths.Relative(icon)) ||
+                    Path.GetExtension(icon).ToUpperInvariant() is not (".ICO" or ".EXE" or ".DLL")))
+            {
+                throw new InvalidDataException($"Invalid or unselected icon for '{item.Id}'.");
+            }
+            if (item.Values.ContainsKey("IconIndex"))
+            {
+                _ = FileAssociationRegistration.IconIndex(item);
+            }
         }
-        return new(plan.Get("Id"), plan.Get("Name"), plan.Get("Publisher"), plan.Get("Version"), plan.Get("FileVersion"),
+        var result = new InstallRecord(plan.Get("Id"), plan.Get("Name"), plan.Get("Publisher"), plan.Get("Version"), plan.Get("FileVersion"),
             entry, options, [.. paths], [.. directories], selectedLinks, [.. plan.Registry.Where(Included)],
             actions, selectedFiles.Sum(file => file.Size))
         {
@@ -76,6 +99,8 @@ internal static class InstallSelection
                 .ToDictionary(pair => pair.Key, pair => pair.Value, StringComparer.OrdinalIgnoreCase),
             UninstallActions = [.. plan.UninstallActions.Where(item => state.AllowsCleanup(item.Get("Condition")))]
         };
+        FileAssociationRegistration.Validate(result);
+        return result;
     }
 
     private static List<PlanItem> Defaults(InstallPlan plan, string entry)

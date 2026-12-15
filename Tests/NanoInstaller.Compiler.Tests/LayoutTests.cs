@@ -48,6 +48,43 @@ public sealed class LayoutTests
         Action=Finish
         """;
 
+    /// <summary>Syntax validation needs no local file and packaging includes only checked UTF-8 resources.</summary>
+    [Fact]
+    public void LicenseSourcesArePackagedAsLiteralText()
+    {
+        var root = Directory.CreateTempSubdirectory("nano-license-");
+        try
+        {
+            var text = PROJECT.Replace("Type=Custom", "Type=License\nLicenseFile=LICENSE\nLicenseFile.zh-CN=local.txt") + """
+
+                [Controls.Viewer]
+                Type=LicenseViewer
+                Page=Entry
+                """;
+            ProjectCompiler.CompileText(text, root.FullName, scanFiles: false);
+            var file = Path.Combine(root.FullName, "LICENSE");
+            var localized = Path.Combine(root.FullName, "local.txt");
+            Assert.Throws<ScriptException>(() => ProjectTemplates.ReadLayout(text, root.FullName));
+            File.WriteAllText(file, "{{Product.Name}}");
+            File.WriteAllBytes(localized, [0xff, 0x00]);
+            Assert.Throws<ScriptException>(() => ProjectTemplates.ReadLayout(text, root.FullName));
+            File.WriteAllText(localized, "中文协议");
+            var input = ProjectTemplates.ReadLayout(text, root.FullName);
+            var page = Assert.Single(input.Plan.Pages);
+            Assert.Equal(2, input.Resources.Count);
+            Assert.Equal("{{Product.Name}}", Core.LicenseDocument.Read(input.Resources.Single(
+                item => item.TargetPath == page.Get("LicenseFile")).SourcePath));
+            Assert.Equal("中文协议", Core.LicenseDocument.Read(input.Resources.Single(
+                item => item.TargetPath == page.Get("LicenseFile.zh-CN")).SourcePath));
+            Assert.Throws<ScriptException>(() => ProjectTemplates.ReadLayout(text + "\nText=Conflict", root.FullName));
+            Assert.Throws<ScriptException>(() => ProjectTemplates.ReadLayout(text.Replace("LicenseFile=LICENSE", ""), root.FullName));
+        }
+        finally
+        {
+            root.Delete(true);
+        }
+    }
+
     /// <summary>A single page can present every state without hidden default pages.</summary>
     [Fact]
     public void SinglePageHasNoInjectedControls()

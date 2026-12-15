@@ -296,7 +296,7 @@ internal sealed class LayoutControls(WizardViewModel model, List<Action> updates
         {
             var text = model.Localized(item, "Text", "");
             agreement.Text = text.Length > 0 ? text : model.Body;
-            accept.IsEnabled = model.License && model.LayoutState == "Ready";
+            accept.IsEnabled = model.CanAccept;
             accept.IsChecked = model.Accepted;
         });
         accept.IsCheckedChanged += (_, _) =>

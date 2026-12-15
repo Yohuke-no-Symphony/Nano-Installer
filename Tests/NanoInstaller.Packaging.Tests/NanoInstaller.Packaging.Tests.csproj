@@ -4,6 +4,7 @@
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
   <ItemGroup>
+    <Reference Include="Microsoft.NET.HostModel" HintPath="$(MSBuildToolsPath)/Microsoft.NET.HostModel.dll" Private="true" />
     <ProjectReference Include="../../src/NanoInstaller.Packaging/NanoInstaller.Packaging.csproj" />
     <ProjectReference Include="../../src/NanoInstaller.Signing/NanoInstaller.Signing.csproj" />
     <Content Include="../Vectors/*" Link="Vectors/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />

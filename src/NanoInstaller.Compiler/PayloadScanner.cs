@@ -10,7 +10,7 @@ internal sealed class PayloadScanner(ScriptDocument script, InstallPlan plan, st
     private readonly List<PayloadSource> payload = [];
     private readonly List<PayloadSource> resources = [];
 
-    internal BuildInput Build(bool scan)
+    internal BuildInput Build(bool scan, List<PlanItem> environment)
     {
         foreach (var directory in plan.Directories)
         {
@@ -24,20 +24,29 @@ internal sealed class PayloadScanner(ScriptDocument script, InstallPlan plan, st
                 Scan(item, patterns);
             }
         }
+        List<PayloadSource> prerequisites = [];
         var icon = plan.Get("Icon");
         if (scan)
         {
-            ValidateTargets();
+            ValidateTargets(environment);
             if (icon.Length > 0)
             {
                 icon = ResourcePath("Setup", "Icon", icon, [".ico"]);
             }
-            CollectImages();
+            CollectResources();
+            foreach (var item in plan.Prerequisites)
+            {
+                var file = ResourcePath("Prerequisites." + item.Id, "Source", item.Get("Source"), [".exe", ".msi"]);
+                var name = prerequisites.Count.ToString("D4", System.Globalization.CultureInfo.InvariantCulture)
+                    + Path.GetExtension(file).ToLowerInvariant();
+                prerequisites.Add(new(file, name));
+                item.Values["Source"] = name;
+            }
             plan.Setup.Remove("Icon");
             plan.Files.Clear();
         }
         payload.Sort((left, right) => StringComparer.OrdinalIgnoreCase.Compare(left.TargetPath, right.TargetPath));
-        return new(plan, payload, icon.Length == 0 ? null : icon) { Resources = resources };
+        return new(plan, payload, icon.Length == 0 ? null : icon) { Resources = resources, Prerequisites = prerequisites };
     }
 
     private void Scan(PlanItem item, PayloadPatterns patterns)
@@ -148,7 +157,7 @@ internal sealed class PayloadScanner(ScriptDocument script, InstallPlan plan, st
         return relative;
     }
 
-    private void ValidateTargets()
+    private void ValidateTargets(List<PlanItem> environment)
     {
         if (!files.Contains(WindowsPath.Relative(plan.Get("EntryPoint"))))
         {
@@ -164,20 +173,69 @@ internal sealed class PayloadScanner(ScriptDocument script, InstallPlan plan, st
                     new("Diagnostic.ShortcutTarget", "Unknown shortcut target '{0}'.", target), "NS310");
             }
         }
-        foreach (var item in plan.Actions)
+        foreach (var (group, items) in new[]
+            { ("Shortcuts", plan.Shortcuts), ("FileAssociations", plan.FileAssociations), ("UrlProtocols", plan.UrlProtocols) })
         {
+            foreach (var item in items)
+            {
+                if (group != "Shortcuts" && !files.Contains(WindowsPath.Relative(item.Get("Target", plan.Get("EntryPoint")))))
+                {
+                    throw script.Error(group + "." + item.Id, "Target",
+                        new("Diagnostic.AssociationTarget", "The handler must be a packaged executable."), "NS310");
+                }
+                if (item.Values.TryGetValue("Icon", out var icon) && !files.Contains(WindowsPath.Relative(icon)) &&
+                    !icon.Equals("Uninstall.exe", StringComparison.OrdinalIgnoreCase))
+                {
+                    throw script.Error(group + "." + item.Id, "Icon", new("Diagnostic.ShellIcon", "Use a packaged .ico, .exe or .dll file."), "NS310");
+                }
+                var folder = item.Get("WorkingDirectory", ".");
+                if (folder != "." && !directories.ContainsKey(WindowsPath.Relative(folder)))
+                {
+                    throw script.Error(group + "." + item.Id, "WorkingDirectory", new("Diagnostic.ActionTarget", "Unknown action target '{0}'.", folder), "NS311");
+                }
+            }
+        }
+        CheckTargets("Actions", plan.Actions);
+        CheckTargets("Environment", environment);
+    }
+
+    private void CheckTargets(string group, List<PlanItem> items)
+    {
+        foreach (var item in items)
+        {
+            if (item.Get("Type") == "SetVariable")
+            {
+                continue;
+            }
             var path = item.Get("Type") == "AddToPath";
             var target = item.Get("Target", path ? "." : plan.Get("EntryPoint"));
             if (path ? target != "." && !directories.ContainsKey(WindowsPath.Relative(target)) : !files.Contains(WindowsPath.Relative(target)))
             {
-                throw script.Error("Actions." + item.Id, "Target",
+                throw script.Error(group + "." + item.Id, "Target",
                     new("Diagnostic.ActionTarget", "Unknown action target '{0}'.", target), "NS311");
             }
         }
     }
 
-    internal List<PayloadSource> CollectImages()
+    internal List<PayloadSource> CollectResources()
     {
+        foreach (var page in plan.Pages)
+        {
+            foreach (var key in page.Values.Keys.Where(LicenseDocument.IsSource).ToArray())
+            {
+                var section = "Pages." + page.Id;
+                try
+                {
+                    var path = Resolve(page.Get(key));
+                    LicenseDocument.Read(path);
+                    page.Values[key] = AddResource(path, ".txt");
+                }
+                catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or NotSupportedException)
+                {
+                    throw script.WrapError(section, key, "NS313", error);
+                }
+            }
+        }
         AddImage("Window", "Icon", plan.Window);
         AddImage("Theme", "Logo", plan.Theme);
         AddImage("Theme", "Banner", plan.Theme);
@@ -198,13 +256,18 @@ internal sealed class PayloadScanner(ScriptDocument script, InstallPlan plan, st
             return;
         }
         var file = ResourcePath(section, key, value, [".png", ".jpg", ".jpeg", ".webp", ".bmp"]);
+        fields[key] = AddResource(file, Path.GetExtension(file).ToLowerInvariant());
+    }
+
+    private string AddResource(string file, string extension)
+    {
         var resource = resources.Find(item => item.SourcePath == file);
         if (resource is null)
         {
-            resource = new(file, $"branding/{resources.Count:D4}{Path.GetExtension(file).ToLowerInvariant()}");
+            resource = new(file, $"branding/{resources.Count:D4}{extension}");
             resources.Add(resource);
         }
-        fields[key] = resource.TargetPath;
+        return resource.TargetPath;
     }
 
     private string ResourcePath(string section, string key, string value, string[] extensions)

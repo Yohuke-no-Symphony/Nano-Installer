@@ -47,7 +47,7 @@ internal static class WindowsRegistration
             ? unchecked((uint)number).ToString(CultureInfo.InvariantCulture) : Convert.ToString(value, CultureInfo.InvariantCulture), kind);
     }
 
-    internal static void Write(RegistryKey root, RegistryEntry item)
+    internal static void Write(RegistryKey root, RegistryEntry item, bool removeEmptyKey = true)
     {
         if (item.Value == null)
         {
@@ -58,7 +58,7 @@ internal static class WindowsRegistration
                     return;
                 }
                 key.DeleteValue(item.Name, throwOnMissingValue: false);
-                if (key.ValueCount > 0 || key.SubKeyCount > 0)
+                if (!removeEmptyKey || key.ValueCount > 0 || key.SubKeyCount > 0)
                 {
                     return;
                 }

@@ -301,6 +301,11 @@ Describe 'Nano Installer local release orchestration' {
             $template.protocol | Should -Be 2
             $template.capabilities | Should -Contain 'expressions'
             $template.capabilities | Should -Contain 'uninstallActions'
+            $template.capabilities | Should -Contain 'windowsIntegration'
+            $template.capabilities | Should -Contain 'licenseFiles'
+            $template.capabilities | Should -Contain 'environmentVariables'
+            $template.capabilities | Should -Contain 'urlProtocols'
+            $template.capabilities | Should -Contain 'prerequisites'
             $template.version | Should -Be '1.0.0-dev'
             $template.files.'Bootstrap.exe' | Should -Be (Get-FileHash "$out/win-x64/Bootstrap.exe").Hash
             $script:calls | Where-Object { $_ -like '*NanoInstaller.Studio*' } | Should -BeNullOrEmpty

@@ -28,7 +28,7 @@ Include=**/*
 Exclude=**/*.pdb
 Required=Editor.exe,tools/editor-cli.exe
 
-[Actions.Tools]
+[Environment.Tools]
 Type=AddToPath
 Target=tools
 Condition=AddTools && Scope == 'CurrentUser'
@@ -119,6 +119,7 @@ Text={{Install.Drive}} {{formatBytes(Disk.AvailableBytes)}}
 通用控件包括 `Image`、`Text`、`Button`、`RadioButton`、`CheckBox`、`TextBox`、`ComboBox`、`Icon`、`Separator`、`Spacer`、`ProgressBar`。文字可绑定 `ProductName`、`Version`、`Publisher`、`PageTitle`、`PageDescription`、`PageText`、`Directory`、`Operation`、`Status`、`Error` 或运行变量。图片可绑定 `Logo`、`Banner` 或使用 `Source`。安装控件有 `DirectoryPicker`、`ScopeSelector`、`ComponentList`、`TaskList`、`ShortcutOptions`、`StepList`、`LanguageSelector`、`StatusText`、`ErrorText`、`LicenseViewer`、`DiskSpace`。
 
 - `Ready` 可使用按钮动作 `Next`、`Back`、`GoTo`（配 `Target`）、`Browse`、`Toggle`（绑定运行时布尔变量）、`Install` 或 `Cancel`。前进不得绕过许可页，许可页必须有 `LicenseViewer`。
+- 在布局 2 的 `Type=License` 页上设置 `LicenseFile=../../LICENSE`。可另设 `LicenseFile.zh-CN` 等本地化版本。文件须为非空 UTF-8 纯文本，最大 4 MiB，原样嵌入安装包。文件和内联正文只能选其一。勾选后若正文变化，需重新确认。
 - `Installing` 必须能取消。`Failed` 需要显示 `ErrorText` 以及 `Retry`、`Cancel`。`Finished` 需要 `Finish`。必须提供不依赖动态条件的可达操作。可选的 `Progress`、`Finish` 页分别承载进度与失败、成功状态。缺省时切换安装发起页内的状态。
 - 保存草稿允许操作链尚未连通。独立预览、`validate`（含 `--syntax-only`）及 `build` 均检查流程。
 
@@ -159,7 +160,11 @@ Y=0
 
 | 分节 | 字段与行为 |
 | --- | --- |
-| `[Shortcuts.Id]` | `Location` 选 `Desktop` 或 `StartMenu`，`Name` 采用不带 `.lnk` 的相对名称，`Target` 为包内文件或 `Uninstall.exe`，`Arguments` 可选。声明显式快捷方式后会替代默认集合。 |
+| `[Shortcuts.Id]` | `Location` 选 `Desktop` 或 `StartMenu`，`Name` 采用不带 `.lnk` 的相对名称，`Target` 为包内文件或 `Uninstall.exe`，`Arguments` 可选。声明显式快捷方式后会替代默认集合。快捷方式可用 `WorkingDirectory` 指定包内目录，`.` 表示安装根目录，省略时使用目标所在目录。`Icon` 可为包内 ICO、EXE 或 DLL，`IconIndex` 为非负整数，默认 0。 |
+| `[Environment.Id]` | `Type=AddToPath` 把 `Target` 指向的包内目录加入对应范围的 PATH，省略时为安装根目录。完整目录路径不能包含 `;` 或 `%`。标识符与 `Actions` 共享。可用 `Condition=Task.AddToPath` 关联同名任务，静默参数为 `/AddToPath`、`/NoAddToPath`。 |
+| `[FileAssociations.Id]` | `Extension=.project` 将 `Target` 指定的包内 EXE（默认入口）加入“打开方式”，保留默认应用。安装目录和目标路径不能包含 `%`。`Name`、`Icon`、`IconIndex` 可选。环境变量、文件关联和 URL 协议支持 `Condition` 和 `Component`。 |
+| `[UrlProtocols.Id]` | `Scheme` 使用不含冒号的自定义协议名。`Target`、`Name`、`Icon` 和 `IconIndex` 与文件关联相同。 |
+| `[Prerequisites.Id]` | `Source` 指向离线 EXE 或 MSI，`Name` 为可选显示名称。按声明顺序检测和运行，与组件及任务选择无关。 |
 | `[Registry.Id]` | `Key=Software\Vendor\Product`、`Name`、`Type`、`Value`。类型可选 `String`、`DWord`，由安装范围选择 HKCU 或 HKLM。卸载项由安装器管理。注册表值和快捷方式参数支持 `{app}`、`{scope}`。 |
 | `[Actions.Id]` | `Type=AddToPath` 将包内 `Target` 目录加入 PATH，默认 `.`。`Type=Launch` 指定完成页启动的包内程序，默认取产品入口，可附 `Arguments`。 |
 | `[Upgrade]` | `Legacy` 可选 `None`、`NSIS`。`RegistryId` 为旧卸载项标识。`AllowDowngrade=false` 禁止降级。只为对应的产品启用迁移。 |
@@ -167,7 +172,58 @@ Y=0
 | `[Output]` | `FileName` 是单个 `.exe` 文件名。`CompressionLevel` 取 0 至 9，默认 5。 |
 | `[Signing]` | `Thumbprint` 是 40 位证书指纹，需配合 RFC 3161 `TimestampUrl`。也可通过 `NANO_SIGN_THUMBPRINT` 和 `NANO_TIMESTAMP_URL` 提供。`KeyEnvironment` 存放环境变量名，默认 `NANO_SIGN_KEY`，该环境变量指向载荷目录之外的 P-256 私钥 PEM。分离签名需要 `Tag`，输出同名 `.sig.json` 旁车文件。 |
 
-[AegiNext 示例](../examples/AegiNext.nsiw)的图标和标志路径基于产品仓库中的 `scripts/publish` 目录。从其他位置构建时请覆盖 `Payload`、`Icon` 和 `Logo`。[Danmu Neo](../examples/DanmuNeo.nsiw) 与 [Danmu Panel](../examples/DanmuPanel.nsiw) 以各自的 `Packaging/Windows` 为项目目录。[Nano Installer 自身示例](../examples/NanoInstaller.nsiw)包含可选的 PATH 任务。
+[AegiNext 示例](../examples/AegiNext.nsiw) 从相邻的 `aegi-next` 仓库读取图标和 GPLv3 正文。可用 `--define` 覆盖 `Payload`、`Icon`、`Logo` 和 `License`。[Danmu Neo](../examples/DanmuNeo.nsiw) 与 [Danmu Panel](../examples/DanmuPanel.nsiw) 以各自的 `Packaging/Windows` 为项目目录。[Nano Installer 自身示例](../examples/NanoInstaller.nsiw)包含可选的 PATH 任务。
+
+## Windows 集成
+
+以下片段假定工程包含 `Demo.exe`，构建机另有 `redist/runtime.exe`。只有勾选任务或传入 `/Task=Tools` 才会设置变量并注册协议。前置依赖单独检测。
+
+```ini
+[Environment.Home]
+Type=SetVariable
+Name=DEMO_HOME
+Value={app}
+Condition=Task.Tools
+
+[UrlProtocols.Project]
+Scheme=demo-project
+Name=Demo Project
+Target=Demo.exe
+Condition=Task.Tools
+
+[Tasks.Tools]
+Name=Enable project integration
+Selected=false
+
+[Prerequisites.Runtime]
+Name=Example Runtime
+Source=redist/runtime.exe
+Arguments=/quiet /norestart
+RequireAdmin=true
+DetectHive=HKLM
+DetectKey=Software\Example\Runtime
+DetectValue=Version
+MinVersion=2.4.0
+```
+
+### 命名环境变量与覆盖安装
+
+`Type=SetVariable` 使用当前安装范围，变量名以 ASCII 字母或下划线开头，后续可用数字。`PATH` 仅用 `AddToPath` 修改。`Value` 是单行文本，支持 `{app}` 和 `{scope}`。安装器以普通字符串写入，不展开 `%NAME%`。不要把密钥放在工程、环境变量声明或命令行参数里。
+
+- 首次启用时，同值保持原样，安装器不取得所有权。不同值在交互模式下询问是否覆盖，默认保留。`/S` 和 `--upgrade` 默认为 `/OnConflict=Keep`。`/OnConflict=Overwrite` 保存原值及类型后覆盖，`/OnConflict=Fail` 在冲突时中止。
+- 升级只更新上次由本产品写入且仍未改变的值。用户编辑、删除或选择保留的值不会被升级覆盖。取消该任务或卸载时，未修改的自有变量恢复原值，原先不存在的则删除。该策略不会写入下次安装选项。
+
+### URL 协议
+
+`Scheme` 由 2 至 255 个字符组成，以 ASCII 字母开头，后续可用 ASCII 字母、数字、`+`、`-` 和 `.`，末尾不能是点。安装器按小写注册，拒绝保留名称或已有处理程序。打开命令固定为 `"应用路径" "%1"`。应用需要校验收到的 URI 和参数。仅为已实现协议解析的程序声明此项。
+
+### 离线前置依赖
+
+编译器将每个依赖单独嵌入安装包。把依赖文件放在应用目录以外，避免通过 `[Files]` 再次打包。Studio 预览只列出依赖。`inspect` 和 `build` 的 JSON 用 `prerequisiteBytes` 报告依赖压缩体积。
+
+- 省略检测字段会在每次安装和升级时执行。`DetectKey` 使用 `Software\` 下的相对项，`DetectHive` 默认为 `HKLM`，也可选 `HKCU`，均使用 64 位视图。仅声明项时检查项是否存在，加上 `DetectValue` 则检查指定值是否存在。`MinVersion` 要求指定值为可解析的版本字符串，用两到四段数字比较，不足的段补零。达到要求则跳过。
+- EXE 仅接收打包时指定的 `Arguments`。请使用供应商提供的静默参数。MSI 固定通过系统 `msiexec.exe /i <文件> /qn /norestart` 安装，不接受附加参数。`RequireAdmin` 默认关闭。启用后，即使主应用仅安装到当前用户，也会在需要时单独申请管理员权限，按包内声明重新提取并校验。
+- 依赖返回 0 或 3010 后继续。产品安装成功且任一依赖要求重启时，安装器返回 3010，不自动重启。其他退出码或拒绝提权会阻止产品安装。取消时等待正在运行的依赖退出。已经安装的共享依赖不会随产品回滚或卸载。
 
 ## 可选卸载清理
 
@@ -188,4 +244,4 @@ Condition=Uninstall.Cleanup
 
 安装时按有效安装选项和假设用户同意时的条件筛选候选动作，写入带摘要的安装记录。所有候选动作共用一个默认未选中的复选框。只有用户明确勾选、最后一份安装成功卸载且没有待恢复安装时，才由原普通权限进程清理。静默卸载、升级、恢复、取消、直接提权或主卸载失败时保留数据。清理出错会单独提示。详见 [Windows 验收](windows.md)。
 
-CLI 与 Windows 模板应配套重新构建。布局和协议仍为 2，模板清单必须声明 `expressions` 和 `uninstallActions` 两项能力。
+CLI 与 Windows 模板应配套重新构建。布局和协议仍为 2，模板清单必须声明 `expressions`、`uninstallActions`、`windowsIntegration`、`licenseFiles`、`environmentVariables`、`urlProtocols` 和 `prerequisites`。

@@ -717,6 +717,10 @@ internal sealed partial class StudioViewModel : ObservableObject, IDisposable
                     "Pages" => ("Type", ProjectOutline.Pages.FirstOrDefault(kind => !ProjectOutline.Items(script, group)
                         .Any(sectionName => script.Get(sectionName, "Type") == kind)) ?? "Options"),
                     "Controls" => ("Type", "Text"),
+                    "Environment" => ("Type", "AddToPath"),
+                    "FileAssociations" => ("Extension", "." + id.Replace('.', '-')),
+                    "UrlProtocols" => ("Scheme", "app-" + id.ToLowerInvariant().Replace('_', '-')),
+                    "Prerequisites" => ("Source", id + ".exe"),
                     "Actions" => ("Type", "Launch"),
                     "UninstallActions" => ("Type", "RemoveDirectory"),
                     "Directories" => ("Path", id),

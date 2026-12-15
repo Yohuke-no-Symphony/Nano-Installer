@@ -9,6 +9,8 @@ namespace NanoInstaller.Packaging;
 /// <summary>Checks self-contained Windows templates before any product is repackaged.</summary>
 public static class TemplateCatalog
 {
+    private static readonly string[] RequiredCapabilities =
+        ["expressions", "uninstallActions", "windowsIntegration", "licenseFiles", "environmentVariables", "urlProtocols", "prerequisites"];
     public const int PROTOCOL = LayoutVocabulary.VERSION;
     public static string VERSION { get; } = typeof(TemplateCatalog).Assembly
         .GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion.Split('+')[0];
@@ -43,8 +45,7 @@ public static class TemplateCatalog
         var root = manifest.RootElement;
         if (root.GetProperty("protocol").GetInt32() != PROTOCOL || root.GetProperty("version").GetString() != VERSION ||
             !root.TryGetProperty("capabilities", out var capabilities) || capabilities.ValueKind != JsonValueKind.Array ||
-            !capabilities.EnumerateArray().Any(item => item.ValueKind == JsonValueKind.String && item.ValueEquals("expressions")) ||
-            !capabilities.EnumerateArray().Any(item => item.ValueKind == JsonValueKind.String && item.ValueEquals("uninstallActions")))
+            !RequiredCapabilities.All(required => capabilities.EnumerateArray().Any(item => item.ValueKind == JsonValueKind.String && item.ValueEquals(required))))
         {
             throw DiagnosticMessage.InvalidData("Diagnostic.TemplateVersion", "Incompatible Windows template.");
         }

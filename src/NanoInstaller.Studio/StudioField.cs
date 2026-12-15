@@ -40,7 +40,8 @@ internal sealed class StudioField : ObservableObject
             Follow = new(() => select(target + "." + Value));
         }
         CanBrowseFolder = group == "Files" && key == "Source";
-        CanBrowseFile = CanBrowseFolder || (group, key) is ("Theme", "Logo" or "Banner") or ("Setup" or "Window", "Icon") or ("Controls", "Source");
+        CanBrowseFile = CanBrowseFolder || group == "Pages" && Core.LicenseDocument.IsSource(key) ||
+            (group, key) is ("Theme", "Logo" or "Banner") or ("Setup" or "Window", "Icon") or ("Controls" or "Prerequisites", "Source");
         BrowseFile = new(() => AcceptAsync(false));
         BrowseFolder = new(() => AcceptAsync(true));
 

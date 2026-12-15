@@ -199,7 +199,8 @@ internal sealed partial class WizardViewModel : ObservableObject, IDisposable
     public string Title => !HasLayout && Request.IsUpgrade && Welcome ? $"{Operation} {Name}" :
         Localized(current, "Title", Welcome ? $"{Operation} {Name}" : Finished ? Labels.Done : Labels.Step(Kind));
     public string Description => Localized(current, "Description", Welcome ? $"{Publisher}   {Version}" : "");
-    public string Body => Localized(current, "Text", "");
+    public string Body => License && current.Values.ContainsKey("LicenseFile")
+        ? Agreement(current) ?? Labels.LicenseUnavailable : Localized(current, "Text", "");
     public bool HasBody => Body.Length > 0;
     public bool HasDescription => Description.Length > 0;
     private int PageIndex => ActivePages.IndexOf(current);
@@ -275,7 +276,12 @@ internal sealed partial class WizardViewModel : ObservableObject, IDisposable
         {
             if (value)
             {
-                licenses.Add(PageId);
+                if (Agreement(current) is not { } agreement)
+                {
+                    Accepted = false;
+                    return;
+                }
+                licenses[PageId] = agreement;
             }
             else
             {
@@ -424,6 +430,10 @@ internal sealed partial class WizardViewModel : ObservableObject, IDisposable
     {
         State = Snapshot();
         UpdateChoices();
+        if (HasLayout && !IsDesign && LayoutState == "Ready")
+        {
+            RecheckAgreements();
+        }
         OnPropertyChanged(string.Empty);
         PageChanged?.Invoke();
     }

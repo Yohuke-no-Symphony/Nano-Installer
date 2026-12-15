@@ -4,7 +4,8 @@ namespace NanoInstaller.Wizard;
 
 internal sealed partial class WizardViewModel
 {
-    private readonly HashSet<string> licenses = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string> licenses = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, string?> documents = new(StringComparer.Ordinal);
     private readonly Stack<PlanItem> history = new();
     private PlanItem? installPage;
 
@@ -74,9 +75,59 @@ internal sealed partial class WizardViewModel
         return true;
     }
 
-    private bool NeedsAgreement(PlanItem page)
+    internal bool CanAccept => License && LayoutState == "Ready" && Agreement(current) != null;
+
+    private string? Agreement(PlanItem page)
     {
-        return page.Get("Type") == "License" && !licenses.Contains(page.Id);
+        if (!page.Values.TryGetValue("LicenseFile", out var fallback))
+        {
+            var fallbackText = Localized(page, "Text", "");
+            var viewers = Plan.Controls.Where(item => LicenseDocument.IsViewer(page, item) && State.Matches(item.Get("Condition")));
+            return string.Join('\0', viewers.Select(item => Localized(item, "Text", "") is { Length: > 0 } text ? text : fallbackText));
+        }
+        var path = page.Get("LicenseFile." + Language, fallback);
+        if (documents.TryGetValue(path, out var cached))
+        {
+            return cached;
+        }
+        try
+        {
+            var file = Request.Resources?.GetValueOrDefault(path) ?? Path.Combine(Request.BaseDirectory ?? AppContext.BaseDirectory,
+                path.Replace('\\', Path.DirectorySeparatorChar));
+            if (!Request.IsPreview && !Path.GetFullPath(file).StartsWith(
+                Path.Combine(AppContext.BaseDirectory, "branding") + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            {
+                return null;
+            }
+            return documents[path] = LicenseDocument.Read(file);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException or ArgumentException or NotSupportedException)
+        {
+            return documents[path] = null;
+        }
+    }
+
+    private bool NeedsAgreement(PlanItem page) =>
+        page.Get("Type") == "License" && (!licenses.TryGetValue(page.Id, out var acceptedText) || Agreement(page) != acceptedText);
+
+    private void RecheckAgreements()
+    {
+        var active = ActivePages;
+        var pending = pages.TakeWhile(page => page != current).FirstOrDefault(page => active.Contains(page) && NeedsAgreement(page));
+        if (pending != null)
+        {
+            while (history.TryPeek(out var page) && pages.IndexOf(page) >= pages.IndexOf(pending))
+            {
+                history.Pop();
+            }
+            current = pending;
+            invalidValues.Clear();
+            pendingInputs.Clear();
+        }
+        if (License && Accepted && NeedsAgreement(current))
+        {
+            Accepted = false;
+        }
     }
 
     private PlanItem? Destination(string? target)
@@ -197,7 +248,7 @@ internal sealed partial class WizardViewModel
         pendingInputs.Clear();
         Error = "";
         current = page;
-        Accepted = licenses.Contains(page.Id);
+        Accepted = License && !NeedsAgreement(page);
         Refresh();
     }
 }

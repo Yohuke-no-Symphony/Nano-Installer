@@ -36,7 +36,7 @@ internal static class Program
                 {
                     workflow.Launch(record, true);
                 }
-                return 0;
+                return workflow.RestartRequired ? ElevatedInstall.RESTART_REQUIRED : 0;
             }
             var options = new WizardOptions(defaults.Directory, defaults.AllUsers, defaults.DesktopShortcut,
                 defaults.LaunchApplication, defaults.StartMenuShortcut, defaults.Components, defaults.Tasks, defaults.Variables, defaults.Language);
@@ -48,11 +48,15 @@ internal static class Program
             {
                 return 2;
             }
+            if (workflow.RestartRequired)
+            {
+                WindowsAccess.ShowRestartNotice(reader.Plan.Get("Name"), app.Installed.Options.Language);
+            }
             if (app.Launch)
             {
                 workflow.Launch(app.Installed, false);
             }
-            return 0;
+            return workflow.RestartRequired ? ElevatedInstall.RESTART_REQUIRED : 0;
         }
         catch (Exception error)
         {

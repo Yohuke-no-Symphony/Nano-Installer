@@ -8,7 +8,7 @@ using static NanoInstaller.Platform.Windows.WindowsRegistration;
 
 namespace NanoInstaller.Platform.Windows;
 
-/// <summary>Scopes Windows registration, shell links, PATH and NSIS migration to the selected product.</summary>
+/// <summary>Scopes Windows registration, shell links, environment changes and NSIS migration to the selected product.</summary>
 public sealed class WindowsInstallationPlatform : IInstallationPlatform
 {
     private const string OWNED_LINKS = "NanoShortcutHashes";
@@ -16,6 +16,22 @@ public sealed class WindowsInstallationPlatform : IInstallationPlatform
     private const string PENDING = @"Software\NanoInstaller";
     private const string REGISTRY_BACKUP = "registry.json";
     private static readonly StringComparer Comparer = StringComparer.OrdinalIgnoreCase;
+    private readonly EnvironmentConflictPolicy onConflict;
+
+    /// <summary>Uses the conservative, noninteractive policy when no installer choices are provided.</summary>
+    public WindowsInstallationPlatform() : this(EnvironmentConflictPolicy.Keep)
+    {
+    }
+
+    /// <summary>Sets the conflict policy for this invocation without changing the saved installation options.</summary>
+    public WindowsInstallationPlatform(EnvironmentConflictPolicy onConflict)
+    {
+        if (!Enum.IsDefined(onConflict))
+        {
+            throw new ArgumentOutOfRangeException(nameof(onConflict));
+        }
+        this.onConflict = onConflict;
+    }
 
     /// <inheritdoc />
     public string? Find(string productId, bool allUsers)
@@ -105,12 +121,17 @@ public sealed class WindowsInstallationPlatform : IInstallationPlatform
             using var old = root.OpenSubKey(path) ?? throw new InvalidDataException("Missing legacy registration.");
             values.AddRange(old.GetValueNames().Select(name => Read(root, path, name)));
         }
-        values.Add(Read(root, Key(change.ProductId), OWNED_PATHS));
+        var pathOwnership = Read(root, Key(change.ProductId), OWNED_PATHS);
+        values.Add(pathOwnership);
         values.Add(Read(root, Key(change.ProductId), OWNED_LINKS));
         if (HasPathChange(change))
         {
-            values.Add(Read(root, EnvironmentKey(change.AllUsers), "Path"));
+            var environmentPath = Read(root, EnvironmentKey(change.AllUsers), "Path");
+            _ = PlanPathChange(change, environmentPath, pathOwnership);
+            values.Add(environmentPath);
         }
+        new WindowsFileAssociations(change).Capture(root, values);
+        new WindowsEnvironmentVariables(change).Capture(root, values, onConflict);
         using (var output = File.Create(Path.Combine(workspace, REGISTRY_BACKUP)))
         {
             JsonSerializer.Serialize(output, values.ToArray(), RegistryJson.Default.RegistryEntryArray);
@@ -181,10 +202,22 @@ public sealed class WindowsInstallationPlatform : IInstallationPlatform
         {
             Write(root, item);
         }
-        if (HasPathChange(change))
+        var variables = new WindowsEnvironmentVariables(change);
+        var hasPath = HasPathChange(change);
+        if (hasPath || variables.Active)
         {
-            UpdatePath(root, change);
+            ValidateRecovery(change);
+            var backup = ReadBackup(InstallPaths.Child(change.Directory, InstallPaths.WORKSPACE));
+            if (hasPath)
+            {
+                UpdatePath(root, change, backup);
+            }
+            if (variables.Active)
+            {
+                variables.Apply(root, backup.Single(item => item.VariableChanges != null));
+            }
         }
+        new WindowsFileAssociations(change).Apply(root);
         UpdateLinks(root, change);
     }
 
@@ -259,7 +292,17 @@ public sealed class WindowsInstallationPlatform : IInstallationPlatform
                 var temporary = Path.Combine(Path.GetDirectoryName(link)!, $"Nano-{Guid.NewGuid():N}.lnk");
                 try
                 {
-                    ShellShortcut.Save(temporary, target, Interpolate(next, item.Get("Arguments")));
+                    var workingDirectory = item.Get("WorkingDirectory") switch
+                    {
+                        "" => Path.GetDirectoryName(target)!,
+                        "." => next.Directory,
+                        var relative => InstallPaths.Child(next.Directory, relative)
+                    };
+                    var icon = item.Values.TryGetValue("Icon", out var relativeIcon)
+                        ? InstallPaths.Child(next.Directory, relativeIcon)
+                        : item.Values.ContainsKey("IconIndex") ? target : null;
+                    ShellShortcut.Save(temporary, target, Interpolate(next, item.Get("Arguments")),
+                        workingDirectory, icon, FileAssociationRegistration.IconIndex(item));
                     created.Add(link, Digest(temporary));
                     Record();
                     File.Move(temporary, link, replace);
@@ -277,17 +320,30 @@ public sealed class WindowsInstallationPlatform : IInstallationPlatform
     public void Restore(InstallChange change, string workspace)
     {
         using var root = Open(change.AllUsers);
-        using var input = File.OpenRead(InstallPaths.Child(workspace, REGISTRY_BACKUP));
-        var entries = JsonSerializer.Deserialize(input, RegistryJson.Default.RegistryEntryArray)
-            ?? throw new InvalidDataException("Invalid registration backup.");
+        var entries = ReadBackup(workspace);
         var written = LinkHashes(root, change);
+        var associations = new WindowsFileAssociations(change);
+        associations.Restore(root, entries);
+        var restorePath = entries.Any(item => IsPath(item, change));
+        if (restorePath)
+        {
+            RestorePath(root, change, entries);
+        }
         foreach (var item in entries)
         {
-            Write(root, item);
-        }
-        if (HasPathChange(change))
-        {
-            WindowsAccess.BroadcastEnvironment();
+            if (item.VariableChanges != null)
+            {
+                new WindowsEnvironmentVariables(change).Restore(root, item);
+                continue;
+            }
+            if (restorePath && (IsPath(item, change) || IsPathOwnership(item, change)))
+            {
+                continue;
+            }
+            if (!associations.Contains(item))
+            {
+                Write(root, item, removeEmptyKey: !Comparer.Equals(item.Path, EnvironmentKey(change.AllUsers)));
+            }
         }
         var index = 0;
         foreach (var link in AffectedLinks(change))
@@ -312,42 +368,105 @@ public sealed class WindowsInstallationPlatform : IInstallationPlatform
     private static bool Matches(RegistryEntry left, RegistryEntry right) =>
         Comparer.Equals(left.Path, right.Path) && Comparer.Equals(left.Name, right.Name);
 
+    private static RegistryEntry[] ReadBackup(string workspace)
+    {
+        using var input = File.OpenRead(InstallPaths.Child(workspace, REGISTRY_BACKUP));
+        return JsonSerializer.Deserialize(input, RegistryJson.Default.RegistryEntryArray)
+            ?? throw new InvalidDataException("Invalid registration backup.");
+    }
+
+    private static bool IsPath(RegistryEntry item, InstallChange change) =>
+        Comparer.Equals(item.Name, "Path") && Comparer.Equals(item.Path, EnvironmentKey(change.AllUsers));
+
+    private static bool IsPathOwnership(RegistryEntry item, InstallChange change) =>
+        Comparer.Equals(item.Name, OWNED_PATHS) && Comparer.Equals(item.Path, Key(change.ProductId));
+
     private static bool HasPathChange(InstallChange change) =>
         (change.Previous?.Actions ?? []).Concat(change.Next?.Actions ?? []).Any(item => Comparer.Equals(item.Get("Type"), "AddToPath"));
 
-    private static void UpdatePath(RegistryKey root, InstallChange change)
+    private static IEnumerable<string> PathEntries(InstallRecord? record)
     {
-        var path = Read(root, EnvironmentKey(change.AllUsers), "Path");
-        var ownership = Read(root, Key(change.ProductId), OWNED_PATHS);
-        var old = (ownership.Value ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries);
-        var segments = (path.Value ?? "").Split(';').Where(segment => !old.Contains(segment, Comparer)).ToList();
-        List<string> added = [];
-        foreach (var action in change.Next?.Actions ?? [])
+        if (record == null)
+        {
+            yield break;
+        }
+        foreach (var action in record.Actions)
         {
             if (!Comparer.Equals(action.Get("Type"), "AddToPath"))
             {
                 continue;
             }
             var target = action.Get("Target", ".");
-            var directory = target == "." ? change.Directory : InstallPaths.Child(change.Directory, target);
-            if (directory.IndexOfAny([';', '%']) >= 0)
-            {
-                throw new InvalidDataException("PATH entries cannot contain semicolons or percent signs.");
-            }
-            if (!segments.Contains(directory, Comparer))
-            {
-                added.Add(directory);
-                segments.Add(directory);
-            }
+            yield return target == "." ? record.Directory : InstallPaths.Child(record.Directory, target);
         }
-        if (path.Value == null && segments.Count > 0 && segments[0].Length == 0)
+    }
+
+    private static EnvironmentPathChange PlanPathChange(InstallChange change, RegistryEntry path, RegistryEntry ownership)
+    {
+        if (path.Kind is not (RegistryValueKind.String or RegistryValueKind.ExpandString) || ownership.Kind != RegistryValueKind.String)
         {
-            segments.RemoveAt(0);
+            throw new InvalidDataException("Invalid PATH or PATH ownership registry value.");
         }
-        var value = string.Join(';', segments);
-        Write(root, path with { Value = value.Length > 0 ? value : null });
-        Write(root, ownership with { Value = added.Count > 0 ? string.Join(';', added) : null });
-        WindowsAccess.BroadcastEnvironment();
+        return EnvironmentPathChange.Compute(path.Value, ownership.Value, PathEntries(change.Previous), PathEntries(change.Next));
+    }
+
+    private static void UpdatePath(RegistryKey root, InstallChange change, RegistryEntry[] entries)
+    {
+        var path = entries.Single(item => IsPath(item, change));
+        var ownership = entries.Last(item => IsPathOwnership(item, change));
+        var update = PlanPathChange(change, path, ownership);
+        if (Read(root, ownership.Path, ownership.Name) != ownership || Read(root, path.Path, path.Name) != path)
+        {
+            throw new IOException("PATH changed during the installation. Retry with the updated environment.");
+        }
+        if (update.Ownership != ownership.Value)
+        {
+            Write(root, ownership with { Value = update.Ownership });
+        }
+        if (update.Value != path.Value)
+        {
+            var kind = path.Value == null ? RegistryValueKind.ExpandString : path.Kind;
+            Write(root, path with { Value = update.Value, Kind = kind }, removeEmptyKey: false);
+            WindowsAccess.BroadcastEnvironment();
+        }
+    }
+
+    private static void RestorePath(RegistryKey root, InstallChange change, RegistryEntry[] entries)
+    {
+        var path = entries.Single(item => IsPath(item, change));
+        var ownership = entries.LastOrDefault(item => IsPathOwnership(item, change));
+        if (ownership == null)
+        {
+            return;
+        }
+        EnvironmentPathChange expected;
+        RegistryEntry currentOwner;
+        RegistryEntry currentPath;
+        try
+        {
+            expected = PlanPathChange(change, path, ownership);
+            currentOwner = Read(root, ownership.Path, ownership.Name);
+            currentPath = Read(root, path.Path, path.Name);
+        }
+        catch (InvalidDataException)
+        {
+            return;
+        }
+        if (currentOwner.Kind != ownership.Kind || currentPath.Kind is not (RegistryValueKind.String or RegistryValueKind.ExpandString))
+        {
+            return;
+        }
+        var undo = expected.Rollback(new(path.Value, ownership.Value), new(currentPath.Value, currentOwner.Value));
+        if (undo.Value != currentPath.Value)
+        {
+            var kind = currentPath.Value == null ? path.Kind : currentPath.Kind;
+            Write(root, currentPath with { Value = undo.Value, Kind = kind }, removeEmptyKey: false);
+            WindowsAccess.BroadcastEnvironment();
+        }
+        if (undo.Ownership != currentOwner.Value)
+        {
+            Write(root, currentOwner with { Value = undo.Ownership });
+        }
     }
 
     private static IEnumerable<string> AffectedLinks(InstallChange change) =>
