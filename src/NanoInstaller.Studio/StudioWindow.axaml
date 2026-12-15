@@ -1,9 +1,22 @@
 <Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:s="using:NanoInstaller.Studio" x:Class="NanoInstaller.Studio.StudioWindow"
-        x:DataType="s:StudioViewModel" Icon="/Assets/NanoInstaller.png" Title="{Binding Caption}"
+        xmlns:s="using:NanoInstaller.Studio" xmlns:chrome="using:Avalonia.Controls.Chrome"
+        x:Class="NanoInstaller.Studio.StudioWindow" x:DataType="s:StudioViewModel"
+        Icon="/Assets/NanoInstaller.png" Title="{Binding Caption}"
         Width="1380" Height="900" MinWidth="960" MinHeight="640" WindowStartupLocation="CenterScreen"
         Background="{DynamicResource StudioBackground}" Foreground="{DynamicResource StudioText}"
         ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="{Binding Height, ElementName=TitleBar}">
+  <Window.WindowDecorationsTheme>
+    <OnPlatform x:TypeArguments="ControlTheme">
+      <On Options="Windows">
+        <ControlTheme TargetType="chrome:WindowDrawnDecorations"
+                      BasedOn="{StaticResource {x:Type chrome:WindowDrawnDecorations}}">
+          <Style Selector="^ /template/ Panel#PART_TitleTextPanel > TextBlock">
+            <Setter Property="IsVisible" Value="False"/>
+          </Style>
+        </ControlTheme>
+      </On>
+    </OnPlatform>
+  </Window.WindowDecorationsTheme>
   <Grid RowDefinitions="Auto,Auto,*">
     <Border Background="{DynamicResource StudioSurface}">
       <s:StudioTitleBar Name="TitleBar"/>
