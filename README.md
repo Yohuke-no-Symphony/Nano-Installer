@@ -56,7 +56,7 @@ nano-installer verify ./releases/MyApp-1.0.0-win-x64-setup.exe
 
 ## Build the suite
 
-Use .NET SDK 10.0.401 or a newer patch in the same feature band, PowerShell 7.2+, CMake 3.20+ and a native compiler. Use Visual Studio with Desktop development with C++ and Windows SDK on Windows x64. macOS requires Xcode Command Line Tools. Prepare NuGet packages and runtime packs once. A local package feed can be passed via `-NuGetSource`. The [LZMA SDK subset](native/README.md) is in this repository.
+Use .NET SDK 10.0.403 or a newer patch in the same feature band, PowerShell 7.2+, CMake 3.20+ and a native compiler. Use Visual Studio with Desktop development with C++ and Windows SDK on Windows x64. macOS requires Xcode Command Line Tools. Prepare NuGet packages and runtime packs once. A local package feed can be passed via `-NuGetSource`. The [LZMA SDK subset](native/README.md) is in this repository.
 
 ```powershell
 dotnet restore NanoInstaller.sln --locked-mode

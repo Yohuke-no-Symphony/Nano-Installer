@@ -56,7 +56,7 @@ nano-installer verify ./releases/MyApp-1.0.0-win-x64-setup.exe
 
 ## 从源码构建套件
 
-准备 .NET 10.0.401 或同一功能带的更高补丁版本、PowerShell 7.2+、CMake 3.20+ 和本机编译器。Windows x64 需要 Visual Studio 的 C++ 桌面开发工作负载及 Windows SDK，macOS 需要 Xcode Command Line Tools。首次构建需准备 NuGet 包及运行时包，离线源用 `-NuGetSource` 指定。工程已包含 [LZMA SDK 子集](native/README.md)。
+准备 .NET SDK 10.0.403 或同一功能带的更高补丁版本、PowerShell 7.2+、CMake 3.20+ 和本机编译器。Windows x64 需要 Visual Studio 的 C++ 桌面开发工作负载及 Windows SDK，macOS 需要 Xcode Command Line Tools。首次构建需准备 NuGet 包及运行时包，离线源用 `-NuGetSource` 指定。工程已包含 [LZMA SDK 子集](native/README.md)。
 
 ```powershell
 dotnet restore NanoInstaller.sln --locked-mode
