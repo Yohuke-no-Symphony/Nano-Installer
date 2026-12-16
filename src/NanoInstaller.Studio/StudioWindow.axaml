@@ -7,14 +7,14 @@
         ExtendClientAreaToDecorationsHint="True" ExtendClientAreaTitleBarHeightHint="{Binding Height, ElementName=TitleBar}">
   <Window.WindowDecorationsTheme>
     <OnPlatform x:TypeArguments="ControlTheme">
-      <On Options="Windows">
+      <OnPlatform.Windows>
         <ControlTheme TargetType="chrome:WindowDrawnDecorations"
                       BasedOn="{StaticResource {x:Type chrome:WindowDrawnDecorations}}">
           <Style Selector="^ /template/ Panel#PART_TitleTextPanel > TextBlock">
             <Setter Property="IsVisible" Value="False"/>
           </Style>
         </ControlTheme>
-      </On>
+      </OnPlatform.Windows>
     </OnPlatform>
   </Window.WindowDecorationsTheme>
   <Grid RowDefinitions="Auto,Auto,*">
